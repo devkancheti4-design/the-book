@@ -1,0 +1,2307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="The Book: write a real-looking book in your browser, with page turns, page sounds and your choice of fonts.">
+<title>The Book</title>
+<link rel="icon" id="app-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='9' y='5' width='46' height='54' rx='5' fill='%231d3a31'/%3E%3Crect x='9' y='5' width='8' height='54' rx='3' fill='%23132a23'/%3E%3Crect x='23' y='13' width='25' height='38' rx='1.5' fill='none' stroke='%23d4b166' stroke-width='2'/%3E%3Cpath d='M29 26h13M29 32h13M29 38h8' stroke='%23d4b166' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<style id="book-css">
+:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}img{max-width:100%}[hidden]{display:none!important}
+/* Layout: a clothbound book resting on a desk. Toolbar above, page controls below.
+   Pages are typeset at a fixed size (500×750) and the whole book scales to fit,
+   so text breaks across pages the same way on every screen. */
+:root{
+  --desk:#d3d6cf; --desk-2:#bfc4ba; --lamp:rgba(255,250,235,.55);
+  --chrome:rgba(249,248,244,.88); --chrome-solid:#f8f7f3; --chrome-fg:#23261f;
+  --chrome-muted:#5f675b; --chrome-line:rgba(35,38,31,.15); --chrome-hover:rgba(35,38,31,.07);
+  --accent:#8a6a2a; --accent-soft:rgba(201,165,90,.24); --danger:#9b2c2c;
+  --cloth:#1d3a31; --cloth-2:#132a23; --cloth-hi:#2b4f43;
+  --foil-1:#f3e3ab; --foil-2:#d4b166; --foil-3:#987430;
+  --paper:#fbf8f1; --paper-2:#efe8d9; --paper-3:#e4dccb;
+  --ink:#29251f; --ink-soft:#6b6255; --ink-faint:#aca392; --ribbon:#7c2236; --ribbon-2:#5a1726;
+  --select:rgba(201,165,90,.34);
+  --shadow:rgba(28,32,24,.38);
+  --font-display:"Iowan Old Style","Palatino Linotype",Palatino,"URW Palladio L",P052,"Book Antiqua",Georgia,serif;
+  --font-book:"Iowan Old Style","Palatino Linotype",Palatino,"URW Palladio L",P052,"Book Antiqua",Georgia,serif;
+  --font-ui:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --fs:17px; --lh:25px; --text-h:575px; --s:1;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --desk:#17191c; --desk-2:#0b0c0e; --lamp:rgba(255,214,150,.10);
+    --chrome:rgba(31,33,37,.88); --chrome-solid:#1f2125; --chrome-fg:#ece9e1;
+    --chrome-muted:#a7a397; --chrome-line:rgba(255,255,255,.13); --chrome-hover:rgba(255,255,255,.08);
+    --accent:#dcbd6c; --accent-soft:rgba(220,189,108,.18); --danger:#e08a8a;
+    --paper:#ede7d9; --paper-2:#ded5c3; --paper-3:#cfc5b1;
+    --shadow:rgba(0,0,0,.65); color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --desk:#17191c; --desk-2:#0b0c0e; --lamp:rgba(255,214,150,.10);
+  --chrome:rgba(31,33,37,.88); --chrome-solid:#1f2125; --chrome-fg:#ece9e1;
+  --chrome-muted:#a7a397; --chrome-line:rgba(255,255,255,.13); --chrome-hover:rgba(255,255,255,.08);
+  --accent:#dcbd6c; --accent-soft:rgba(220,189,108,.18); --danger:#e08a8a;
+  --paper:#ede7d9; --paper-2:#ded5c3; --paper-3:#cfc5b1;
+  --shadow:rgba(0,0,0,.65); color-scheme:dark;
+}
+html,body{height:100%}
+body{
+  background:radial-gradient(120% 90% at 50% 45%, var(--lamp), transparent 60%),
+             radial-gradient(140% 120% at 50% 40%, var(--desk), var(--desk-2));
+  background-color:var(--desk); color:var(--chrome-fg); font-family:var(--font-ui);
+  overflow:hidden; -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit}
+.app{
+  height:100%; display:grid; grid-template-rows:auto 1fr auto;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* ---------- Toolbar ---------- */
+.topbar{
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 10px;
+  padding-block:12px 6px; position:relative; z-index:30;
+}
+.group{
+  display:flex; align-items:center; gap:2px; padding:3px;
+  background:var(--chrome); border:1px solid var(--chrome-line); border-radius:10px;
+  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+  box-shadow:0 1px 2px rgba(0,0,0,.06);
+}
+.tb{
+  height:32px; min-width:32px; padding:0 9px; border:0; border-radius:7px; background:transparent;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer;
+  font-size:13px; letter-spacing:.01em; white-space:nowrap;
+}
+.tb:hover{background:var(--chrome-hover)}
+.tb:focus-visible,.pg:focus-visible,.menu button:focus-visible,.cover:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.tb[aria-pressed="true"]{background:var(--accent-soft); color:var(--accent)}
+.tb:disabled{opacity:.38; cursor:default; background:transparent}
+.tb svg{width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none}
+.tb .lbl{max-width:150px; overflow:hidden; text-overflow:ellipsis}
+.tb.bold{font-weight:700; font-family:Georgia,serif; font-size:15px}
+.tb.ital{font-style:italic; font-family:Georgia,serif; font-size:15px}
+.size-val{min-width:26px; text-align:center; font-size:12px; color:var(--chrome-muted); font-variant-numeric:tabular-nums}
+.status{
+  display:inline-flex; align-items:center; gap:7px; font-size:12px; color:var(--chrome-muted);
+  padding:0 10px; height:32px; white-space:nowrap;
+}
+.status .dot{width:7px;height:7px;border-radius:50%;background:var(--chrome-muted);opacity:.6}
+.status[data-state="saved"] .dot{background:#4f8a5b;opacity:1}
+.status[data-state="saving"] .dot{background:var(--accent);opacity:1;animation:pulse 1s infinite}
+.status[data-state="local"] .dot{background:var(--accent);opacity:1}
+.status[data-state="error"] .dot{background:var(--danger);opacity:1}
+.status[data-state="read"] .dot{background:var(--chrome-muted)}
+@keyframes pulse{50%{opacity:.3}}
+.edit-only[hidden]{display:none!important}
+
+/* ---------- Menus & drawers ---------- */
+.menu{
+  position:absolute; z-index:60; min-width:220px; max-width:min(340px, calc(100vw - 16px)); max-height:min(70vh,520px); overflow:auto;
+  background:var(--chrome-solid); color:var(--chrome-fg); border:1px solid var(--chrome-line);
+  border-radius:12px; padding:6px; box-shadow:0 18px 50px rgba(0,0,0,.28);
+}
+.menu h3{margin:6px 10px 6px; font:600 11px/1.2 var(--font-ui); letter-spacing:.12em; text-transform:uppercase; color:var(--chrome-muted)}
+.menu button{
+  width:100%; display:flex; align-items:baseline; justify-content:space-between; gap:16px;
+  border:0; background:transparent; text-align:left; padding:8px 10px; border-radius:8px; cursor:pointer;
+}
+.menu button:hover{background:var(--chrome-hover)}
+.menu button[aria-checked="true"]{background:var(--accent-soft)}
+.menu .fname{font-size:19px; line-height:1.2}
+.menu .ftag{font:12px var(--font-ui); color:var(--chrome-muted); white-space:nowrap}
+.menu .toc-t{font:17px/1.25 var(--font-display); font-weight:600}
+.menu .toc-n{font:12px var(--font-ui); color:var(--chrome-muted); font-variant-numeric:tabular-nums}
+.menu .note{font-size:12px; color:var(--chrome-muted); padding:6px 10px 8px; line-height:1.45; max-width:300px}
+.menu hr{border:0; border-top:1px solid var(--chrome-line); margin:6px 4px}
+.vol{display:flex; align-items:center; gap:10px; padding:8px 10px}
+.vol input{flex:1; accent-color:var(--accent)}
+
+.toast{
+  position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%) translateY(10px);
+  background:var(--chrome-solid); color:var(--chrome-fg); border:1px solid var(--chrome-line);
+  padding:9px 14px; border-radius:10px; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.2);
+  opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; z-index:80; max-width:min(92vw,460px);
+}
+.toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+/* ---------- Stage & pager ---------- */
+.stage{position:relative; display:grid; place-items:center; min-height:0; min-width:0}
+.pager{
+  display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap;
+  padding-block:6px max(12px, env(safe-area-inset-bottom, 0px)); position:relative; z-index:20;
+}
+.pg{
+  width:38px; height:38px; border-radius:50%; border:1px solid var(--chrome-line); background:var(--chrome);
+  display:grid; place-items:center; cursor:pointer; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+}
+.pg:hover{background:var(--chrome-solid)}
+.pg:disabled{opacity:.35; cursor:default}
+.pg svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.where{min-width:170px; text-align:center; font-size:13px; color:var(--chrome-fg); font-variant-numeric:tabular-nums}
+.where small{display:block; font-size:11px; color:var(--chrome-muted); margin-top:2px; letter-spacing:.02em}
+
+/* ---------- Book ---------- */
+.book-box{position:relative}
+.book{
+  position:absolute; left:0; top:0; width:1000px; height:750px;
+  transform-origin:0 0; transform:scale(var(--s));
+}
+.book.single{width:500px}
+.shift,.flip{perspective:3800px}
+.shift{position:absolute; inset:0; transition:transform 1.05s cubic-bezier(.55,.05,.25,1)}
+.closed .shift{transform:translateX(-250px)}
+.single.closed .shift{transform:none}
+.case{
+  position:absolute; left:-13px; right:-13px; top:-11px; bottom:-11px; border-radius:7px;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 16px), rgba(0,0,0,.35) 50%, transparent calc(50% + 16px)),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px),
+    var(--cloth);
+  box-shadow:0 30px 60px -20px var(--shadow), 0 12px 24px -12px var(--shadow);
+  transition:opacity .4s;
+}
+.single .case{background:repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px), var(--cloth)}
+.closed .case{opacity:0}
+.slot{position:absolute; top:0; width:500px; height:750px}
+.slot.l{left:0} .slot.r{left:500px}
+.single .slot.l{display:none} .single .slot.r{left:0}
+.closed .slot.l,.opening .slot.l{visibility:hidden}
+.opening .case{clip-path:inset(0 0 0 50%)}
+.single.opening .case{clip-path:none}
+.slot.l{box-shadow:-1px 1px 0 var(--paper-3), -2px 2px 0 var(--paper-2), -3px 3px 0 var(--paper-3)}
+.slot.r{box-shadow:1px 1px 0 var(--paper-3), 2px 2px 0 var(--paper-2), 3px 3px 0 var(--paper-3)}
+.gutter{
+  position:absolute; left:470px; width:60px; top:0; height:750px; pointer-events:none; z-index:6;
+  background:linear-gradient(90deg, transparent, rgba(60,45,20,.07) 35%, rgba(40,30,10,.22) 50%, rgba(60,45,20,.07) 65%, transparent);
+}
+.single .gutter,.closed .gutter{display:none}
+.ribbon{
+  position:absolute; left:518px; top:-11px; width:11px; height:792px; z-index:0;
+  background:linear-gradient(90deg, var(--ribbon-2), var(--ribbon) 40%, var(--ribbon-2));
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 97%,0 100%);
+}
+.single .ribbon{left:430px}
+.closed .ribbon{left:470px}
+
+/* ---------- Page ---------- */
+.page{
+  position:absolute; left:0; top:0; width:500px; height:750px; overflow:hidden; isolation:isolate;
+  background-color:var(--paper); color:var(--ink);
+}
+.page::before{ /* paper tooth */
+  content:""; position:absolute; inset:0; pointer-events:none; opacity:.55;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .55  0 0 0 0 .5  0 0 0 0 .4  0 0 0 .07 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
+.page.left::after,.page.right::after{content:""; position:absolute; top:0; bottom:0; width:70px; pointer-events:none}
+.page.left::after{right:0; background:linear-gradient(90deg, transparent, rgba(80,60,25,.10))}
+.page.right::after{left:0; background:linear-gradient(270deg, transparent, rgba(80,60,25,.12))}
+.text{
+  position:absolute; top:78px; width:392px; height:var(--text-h); overflow:hidden;
+  font-family:var(--font-book); font-size:var(--fs); line-height:var(--lh); color:var(--ink);
+  outline:none; caret-color:var(--ribbon); font-kerning:normal; font-variant-ligatures:common-ligatures;
+  -webkit-hyphens:auto; hyphens:auto; overflow-wrap:break-word; z-index:2;
+}
+.page.left .text{left:50px} .page.right .text{left:58px}
+.text ::selection{background:var(--select)}
+.text p{margin:0; text-indent:1.5em; text-align:justify; position:relative}
+.text p.cont,.text h2.chapter + p,.text hr.scene + p{text-indent:0}
+.text p.brk{text-align-last:justify}
+.text b,.text strong{font-weight:600}
+.text h2.chapter{
+  margin:0; padding:4.3em 0 1.45em; text-align:center; position:relative; text-wrap:balance;
+  font-family:var(--font-display); font-weight:600; font-size:1.6em; line-height:1.15; letter-spacing:.005em;
+  background:linear-gradient(var(--ink-faint), var(--ink-faint)) center bottom .62em / 2.4em 1px no-repeat;
+}
+.text h2.chapter::before{
+  content:"Chapter " attr(data-num); position:absolute; left:0; right:0; top:2.15em;
+  font:500 .46em/1 var(--font-book); letter-spacing:.32em; text-transform:uppercase; color:var(--ink-soft);
+}
+.text h2.chapter.ph::after{
+  content:"Name this chapter"; position:absolute; left:0; right:0; top:4.3em; color:var(--ink-faint);
+  font-style:italic; font-weight:500; pointer-events:none;
+}
+.text h2.chapter + p::first-letter{
+  -webkit-initial-letter:3; initial-letter:3; font-family:var(--font-display); font-weight:600;
+  color:var(--cloth); margin-right:.06em;
+}
+@supports not ((initial-letter:3) or (-webkit-initial-letter:3)){
+  .text h2.chapter + p::first-letter{float:left; font-size:3.55em; line-height:.82; padding:.07em .07em 0 0}
+}
+.text p.ph::after{
+  content:attr(data-ph); position:absolute; left:0; top:0; color:var(--ink-faint); font-style:italic;
+  pointer-events:none; text-indent:0; white-space:nowrap;
+}
+.text hr.scene{border:0; margin:0; height:calc(var(--lh) * 2); position:relative; background:none; overflow:visible}
+.text hr.scene::after{content:"⁂"; position:absolute; inset:0; display:grid; place-items:center; color:var(--ink-soft); font-size:1.05em}
+.text .cmark{display:inline}
+.rh,.folio{
+  position:absolute; left:0; right:0; text-align:center; pointer-events:none; z-index:1;
+  font:500 10.5px/1 var(--font-book); letter-spacing:.24em; text-transform:uppercase; color:var(--ink-soft);
+  font-variant-numeric:oldstyle-nums;
+}
+.rh{top:44px} .folio{bottom:40px; letter-spacing:.08em; font-size:13px; text-transform:none}
+.page.left .rh,.page.left .folio{padding-left:0; padding-right:8px}
+.page.right .rh,.page.right .folio{padding-left:8px}
+.page.opening .rh{visibility:hidden}
+
+/* turn zones */
+.edge{position:absolute; top:0; bottom:0; width:34px; z-index:4; cursor:pointer; touch-action:pan-y}
+.edge.e-l{left:0} .edge.e-r{right:0}
+.page.left .edge.e-r,.page.right .edge.e-l{display:none}
+.single .page .edge.e-l,.single .page .edge.e-r{display:block}
+.edge::after{
+  content:""; position:absolute; bottom:0; width:0; height:0; transition:width .22s, height .22s;
+}
+.edge.e-r::after{right:0; background:linear-gradient(225deg, var(--paper-3) 0 49%, rgba(0,0,0,.18) 50%, transparent 58%)}
+.edge.e-l::after{left:0; background:linear-gradient(135deg, var(--paper-3) 0 49%, rgba(0,0,0,.18) 50%, transparent 58%)}
+.edge:hover::after{width:34px; height:34px}
+.edge.hint::after{animation:curl 1.6s ease-in-out 2}
+@keyframes curl{40%{width:44px;height:44px}}
+.no-turn .edge{display:none!important}
+
+/* special pages */
+.endpaper{
+  background:
+    radial-gradient(circle at 25% 25%, rgba(212,177,102,.55) 0 2px, transparent 2.5px) 0 0/26px 26px,
+    radial-gradient(circle at 75% 75%, rgba(212,177,102,.35) 0 1.5px, transparent 2px) 0 0/26px 26px,
+    repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0 2px, transparent 2px 13px),
+    var(--cloth);
+}
+.endpaper::before{display:none}
+.plate{
+  position:absolute; left:50%; top:50%; width:220px; transform:translate(-50%,-50%);
+  background:var(--paper); color:var(--ink); padding:22px 20px 20px; text-align:center;
+  border:1px solid var(--paper-3); box-shadow:0 2px 8px rgba(0,0,0,.25), inset 0 0 0 5px var(--paper), inset 0 0 0 6px var(--ink-faint);
+}
+.plate .exl{font:italic 600 26px/1 var(--font-display); color:var(--cloth)}
+.plate .who{margin-top:10px; font:11px/1.4 var(--font-book); letter-spacing:.2em; text-transform:uppercase; color:var(--ink-soft); min-height:15px}
+.titlepage{display:flex; flex-direction:column; align-items:center; text-align:center; padding:150px 54px 58px; height:100%; box-sizing:border-box}
+.titlepage h1{
+  margin:0; font:600 var(--tt,50px)/1.08 var(--font-display); letter-spacing:-.005em; color:var(--ink); text-wrap:balance;
+  max-width:100%; overflow-wrap:break-word;
+}
+.titlepage h1.field{display:block; width:100%; min-height:1.1em}
+.titlepage h1 em{font-style:italic; font-weight:500; color:var(--cloth)}
+.orn{width:120px; height:16px; margin:30px auto 26px; color:var(--ink-soft)}
+.titlepage .by{font:italic 19px/1.3 var(--font-book); color:var(--ink-soft)}
+.field{
+  outline:none; border-radius:3px; min-width:4ch; display:inline-block; cursor:text;
+  box-shadow:inset 0 -1px 0 transparent; transition:box-shadow .2s;
+}
+.field:hover,.field:focus{box-shadow:inset 0 -1px 0 var(--ink-faint)}
+.field:empty::before{content:attr(data-ph); color:var(--ink-faint)}
+.author{font:500 22px/1.3 var(--font-book); letter-spacing:.14em; text-transform:uppercase; color:var(--ink); margin-top:8px}
+.imprint{margin-top:auto; font:12px/1.5 var(--font-book); letter-spacing:.22em; text-transform:uppercase; color:var(--ink-soft)}
+.dedipage{display:flex; flex-direction:column; align-items:center; text-align:center; padding:190px 70px 60px; height:100%; box-sizing:border-box}
+.dedication{
+  width:100%; max-height:240px; overflow:hidden; font:italic 19px/1.55 var(--font-book); color:var(--ink);
+  outline:none; white-space:pre-wrap; cursor:text;
+}
+.dedication:empty::before{content:attr(data-ph); color:var(--ink-faint)}
+.copyright{margin-top:auto; font:12px/1.7 var(--font-book); color:var(--ink-soft); letter-spacing:.02em}
+.blankpage .fin{position:absolute; left:0; right:0; top:46%; text-align:center; font:italic 18px var(--font-book); color:var(--ink-faint)}
+
+/* ---------- Cover ---------- */
+.cover{
+  position:absolute; left:500px; top:-11px; width:513px; height:772px; z-index:20;
+  transform-origin:0 50%; transform-style:preserve-3d; cursor:pointer; outline:none;
+}
+.single .cover{left:0}
+.cover .face{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:2px 8px 8px 2px; overflow:hidden}
+.cover .back{transform:rotateY(180deg); border-radius:8px 2px 2px 8px}
+.cover .front{
+  background:
+    linear-gradient(90deg, rgba(0,0,0,.38) 0, rgba(0,0,0,.08) 14px, rgba(255,255,255,.07) 19px, rgba(0,0,0,.14) 23px, transparent 34px),
+    radial-gradient(120% 90% at 60% 35%, var(--cloth-hi), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0,0,0,.06) 0 1px, transparent 1px 3px),
+    var(--cloth);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.04), inset 0 0 40px rgba(0,0,0,.35);
+}
+.closed .cover .front{box-shadow:inset 0 0 0 1px rgba(255,255,255,.04), inset 0 0 40px rgba(0,0,0,.35), 0 30px 60px -18px var(--shadow)}
+.frame{position:absolute; inset:34px 30px 34px 52px; border:1.5px solid rgba(212,177,102,.55); pointer-events:none}
+.frame::after{content:""; position:absolute; inset:6px; border:1px solid rgba(212,177,102,.35)}
+.cover-title{
+  position:absolute; left:66px; right:44px; top:118px; height:372px; display:flex; align-items:center; justify-content:center;
+  text-align:center; font:italic 600 var(--ct,66px)/1.06 var(--font-display); letter-spacing:-.01em;
+  text-wrap:balance; overflow-wrap:break-word; overflow:hidden;
+}
+.foil{
+  background:linear-gradient(172deg, var(--foil-1) 0%, var(--foil-2) 34%, var(--foil-3) 52%, var(--foil-1) 70%, var(--foil-2) 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:drop-shadow(0 1px 0 rgba(0,0,0,.45));
+}
+.cover-orn{position:absolute; left:52px; right:30px; margin:0 auto; width:160px; top:520px; height:18px; color:var(--foil-2)}
+.cover-author{
+  position:absolute; left:52px; right:30px; bottom:92px; text-align:center;
+  font:600 15px/1.3 var(--font-display); letter-spacing:.34em; text-transform:uppercase;
+}
+.cover-hint{
+  position:absolute; left:52px; right:30px; bottom:52px; text-align:center; font:12px var(--font-ui);
+  color:rgba(243,227,171,.55); letter-spacing:.08em; transition:opacity .3s;
+}
+.cover:hover .cover-hint{color:rgba(243,227,171,.85)}
+.cover .back .page{left:0; top:11px}
+
+/* ---------- Flip layer ---------- */
+.flip{position:absolute; inset:0; z-index:15; pointer-events:none}
+.leaf{position:absolute; top:0; left:500px; width:500px; height:750px; transform-origin:0 50%; transform-style:preserve-3d}
+.single .leaf{left:0}
+.leaf .face{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; overflow:hidden}
+.leaf .face.back{transform:rotateY(180deg)}
+.leaf .face .page{position:absolute; left:0; top:0}
+.shade{position:absolute; inset:0; pointer-events:none; z-index:9; opacity:0}
+.face.front .shade{background:linear-gradient(90deg, rgba(0,0,0,.30), rgba(0,0,0,.06) 40%, rgba(255,255,255,.10) 75%, rgba(0,0,0,.12))}
+.face.back .shade{background:linear-gradient(270deg, rgba(0,0,0,.30), rgba(0,0,0,.06) 40%, rgba(255,255,255,.10) 75%, rgba(0,0,0,.12))}
+.under{position:absolute; top:0; width:500px; height:750px; z-index:0}
+.cast{position:absolute; top:0; height:750px; pointer-events:none; opacity:0}
+.cast.r{left:500px; background:linear-gradient(90deg, rgba(0,0,0,.28), transparent)}
+.cast.l{right:500px; background:linear-gradient(270deg, rgba(0,0,0,.28), transparent)}
+.single .cast.r{left:0}
+.blank-back{background:var(--paper-2)}
+
+/* hidden measuring shelf: pages not on screen live here at full size */
+.shelf{position:absolute; left:-20000px; top:0; width:500px; height:750px; visibility:hidden; pointer-events:none; overflow:hidden; contain:strict}
+.shelf .page{contain:strict}
+
+.loading-veil{position:absolute; inset:0; display:grid; place-items:center; color:var(--chrome-muted); font-size:13px}
+
+/* reading mode: what people you share the book with see */
+.reader .text p.ph::after,.reader .text h2.chapter.ph::after{content:none!important}
+.reader .field:empty::before,.reader .dedication:empty::before{content:none}
+.reader .field,.reader .dedication{cursor:default; box-shadow:none!important}
+.reader .by.no-author{visibility:hidden}
+.author-only[hidden]{display:none!important}
+.pubdot{width:6px; height:6px; border-radius:50%; background:var(--accent); display:none; margin-left:-2px}
+.tb.unpublished .pubdot{display:inline-block}
+.menu button.primary{background:var(--accent-soft); font-weight:600}
+.menu button.two{flex-direction:column; align-items:flex-start; gap:2px}
+.menu .sub{font:12px/1.35 var(--font-ui); color:var(--chrome-muted); font-weight:400}
+
+/* confirmation dialog and file menu */
+.menu button.danger{color:var(--danger)}
+.dialog{position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:16px; background:rgba(10,12,10,.4)}
+.dialog-card{width:100%; max-width:420px; background:var(--chrome-solid); color:var(--chrome-fg); border:1px solid var(--chrome-line); border-radius:14px; padding:20px 20px 16px; box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.dialog-card p{margin:0 0 18px; font-size:14px; line-height:1.5}
+.dialog-actions{display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap}
+.dbtn{height:34px; padding:0 14px; border-radius:8px; border:1px solid var(--chrome-line); background:transparent; color:inherit; cursor:pointer; font:inherit; font-size:13px}
+.dbtn:hover{background:var(--chrome-hover)}
+.dbtn.primary{background:var(--accent-soft); border-color:transparent; font-weight:600}
+.dbtn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+body.dropping .stage::after{content:"Drop a book file to open it"; position:absolute; inset:12px; display:grid; place-items:center; border:2px dashed var(--accent); border-radius:16px; color:var(--chrome-fg); background:var(--accent-soft); font-size:15px; z-index:40; pointer-events:none}
+
+@media (max-width:720px){
+  .tb .lbl{max-width:92px}
+  .topbar{gap:6px}
+}
+@media (max-width:520px){
+  #statusText{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0)}
+  .status{padding:0 8px}
+  .tb{min-width:30px; padding:0 7px}
+  .hide-sm{display:none!important}
+  .where{min-width:120px}
+}
+@media (prefers-reduced-motion: reduce){
+  .shift{transition:none}
+  .edge.hint::after{animation:none}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar" role="toolbar" aria-label="Book tools">
+    <div class="group">
+      <span class="status" id="status" data-state="idle" aria-live="polite"><span class="dot"></span><span id="statusText">Opening…</span></span>
+    </div>
+    <div class="group" id="g-type">
+      <button class="tb" id="b-font" aria-haspopup="menu" aria-expanded="false" title="Choose a font">
+        <svg viewBox="0 0 24 24"><path d="M4 19 9.5 5h1L16 19M6.2 14h7.6"/><path d="M17.5 12.5c.6-.6 1.4-.9 2.2-.9 1.3 0 2.3.8 2.3 2.2V19m0-3.2c-.6-.2-1.3-.3-2-.3-1.6 0-2.8.8-2.8 2s.9 1.7 2 1.7c1.3 0 2.3-.8 2.8-1.6"/></svg>
+        <span class="lbl" id="fontName">EB Garamond</span>
+        <svg viewBox="0 0 24 24" style="width:12px;height:12px"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <button class="tb" id="b-smaller" title="Smaller text" aria-label="Smaller text"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <span class="size-val" id="sizeVal" title="Text size">17</span>
+      <button class="tb" id="b-larger" title="Larger text" aria-label="Larger text"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    </div>
+    <div class="group edit-only" id="g-format">
+      <button class="tb bold" id="b-bold" title="Bold (⌘B)" aria-label="Bold">B</button>
+      <button class="tb ital" id="b-ital" title="Italic (⌘I)" aria-label="Italic">I</button>
+      <button class="tb" id="b-chapter" title="Start a new chapter on a fresh page">
+        <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M12.5 11v6M9.5 14h6"/></svg><span class="hide-sm">Chapter</span>
+      </button>
+      <button class="tb" id="b-scene" title="Insert a scene break (⁂)" aria-label="Insert a scene break"><span style="font-size:16px">⁂</span></button>
+    </div>
+    <div class="group">
+      <button class="tb" id="b-toc" aria-haspopup="menu" aria-expanded="false" title="Contents">
+        <svg viewBox="0 0 24 24"><path d="M4 6h1M4 12h1M4 18h1M9 6h11M9 12h11M9 18h11"/></svg><span class="hide-sm">Contents</span>
+      </button>
+      <button class="tb" id="b-sound" aria-haspopup="menu" aria-expanded="false" title="Page sounds" aria-label="Page sounds">
+        <svg viewBox="0 0 24 24" id="ico-sound"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+      </button>
+      <button class="tb author-only" id="b-file" aria-haspopup="menu" aria-expanded="false" title="Save, open or start a book">
+        <svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10l2 2h6.5A1.5 1.5 0 0 1 20 7.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M12 10v6M9.5 13.5 12 16l2.5-2.5"/></svg><span class="hide-sm">Book</span>
+      </button>
+      <button class="tb" id="b-close" title="Close the book" aria-label="Close the book">
+        <svg viewBox="0 0 24 24"><path d="M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="book-box" id="bookBox">
+      <div class="book closed" id="book">
+        <div class="shift" id="shift">
+          <div class="case"></div>
+          <div class="ribbon" aria-hidden="true"></div>
+          <div class="slot l" id="slotL"></div>
+          <div class="slot r" id="slotR"></div>
+          <div class="gutter" aria-hidden="true"></div>
+          <div class="flip" id="flip" aria-hidden="true"></div>
+          <div class="cover" id="cover" role="button" tabindex="0" aria-label="Open the book">
+            <div class="face front">
+              <div class="frame"></div>
+              <div class="cover-title foil" id="coverTitle" aria-hidden="true">The Book</div>
+              <svg class="cover-orn" viewBox="0 0 160 18" aria-hidden="true"><path d="M8 9h52M100 9h52" stroke="currentColor" stroke-width="1"/><path d="M80 2l7 7-7 7-7-7z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="80" cy="9" r="1.7" fill="currentColor"/><circle cx="66" cy="9" r="1.3" fill="currentColor"/><circle cx="94" cy="9" r="1.3" fill="currentColor"/></svg>
+              <div class="cover-author foil" id="coverAuthor"></div>
+              <div class="cover-hint" id="coverHint">Click to open</div>
+            </div>
+            <div class="face back" id="coverBack"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="pager">
+    <button class="pg" id="prev" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+    <div class="where" id="where" aria-live="polite">Closed<small id="wc">&nbsp;</small></div>
+    <button class="pg" id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+  </footer>
+</div>
+
+<div class="shelf" id="shelf" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileInput" accept=".html,.htm,.txt,.md,.markdown,.json,text/html,text/plain,text/markdown" hidden>
+<div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgMsg" hidden>
+  <div class="dialog-card"><p id="dlgMsg"></p><div class="dialog-actions"><button type="button" class="dbtn" id="dlgCancel">Cancel</button><button type="button" class="dbtn primary" id="dlgOk">OK</button></div></div>
+</div>
+
+<template id="tpl-endpaper">
+  <div class="page left endpaper"><div class="plate"><div class="exl">Ex Libris</div><div class="who" data-bind="author"></div></div></div>
+</template>
+<template id="tpl-title">
+  <div class="page right">
+    <div class="titlepage">
+      <h1 class="field" id="titleField" contenteditable="true" spellcheck="false" data-ph="Title of your book" aria-label="Book title">The Book</h1>
+      <svg class="orn" viewBox="0 0 160 18" aria-hidden="true"><path d="M8 9h52M100 9h52" stroke="currentColor" stroke-width="1"/><path d="M80 2l7 7-7 7-7-7z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="80" cy="9" r="1.7" fill="currentColor"/></svg>
+      <div class="by">by</div>
+      <div class="author field" id="author" contenteditable="true" spellcheck="false" data-ph="Your name" aria-label="Author name"></div>
+      <div class="imprint">First edition · <span data-bind="year"></span></div>
+    </div>
+  </div>
+</template>
+<template id="tpl-dedi">
+  <div class="page left">
+    <div class="dedipage">
+      <div class="dedication" id="dedication" contenteditable="true" data-ph="For someone who believed I could." aria-label="Dedication"></div>
+      <div class="copyright">Copyright © <span data-bind="year"></span> <span data-bind="author-or"></span><br>All rights reserved.</div>
+    </div>
+  </div>
+</template>
+<template id="tpl-blank">
+  <div class="page right blankpage"></div>
+</template>
+<script id="book-js">
+'use strict';
+/* ================= basics ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const SOURCE = (() => { // captured before anything changes the page, so the app can write book files of itself
+  try {
+    const o = el => (el ? el.outerHTML : '');
+    return {
+      icon: o(document.getElementById('app-icon')),
+      css: o(document.getElementById('book-css')),
+      body: [o($('#app')), o($('#shelf')), o($('#toast')), o($('#fileInput')), o($('#dialog')), ...$$('template[id^="tpl-"]').map(o)].join('\n'),
+      script: document.currentScript ? document.currentScript.textContent : '',
+    };
+  } catch (e) { return { icon: '', css: '', body: '', script: '' }; }
+})();
+const EDITION = (() => { // the readers' copy published into this page
+  const el = document.getElementById('edition');
+  if (!el) return null;
+  try { const d = JSON.parse(el.textContent); return d && typeof d.html === 'string' ? d : null; } catch (e) { return null; }
+})();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const PAGE_W = 500, PAGE_H = 750, TEXT_TOP = 78, TEXT_BOTTOM = 94;
+const YEAR = new Date().getFullYear();
+const APP_NAME = 'The Book';
+const CLIENT = Math.random().toString(36).slice(2, 10);
+function withTimeout(p, ms) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej({ code: 'timeout', message: 'Timed out' }), ms);
+    p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); });
+  });
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+function numWord(n) {
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
+  return String(n);
+}
+
+/* ================= toast & status ================= */
+let toastTimer = 0;
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+function setStatus(state, text) {
+  const s = $('#status');
+  s.dataset.state = state; $('#statusText').textContent = text;
+}
+
+/* ================= fonts ================= */
+const FONTS = [
+  { id: 'oldstyle', name: 'Old Style', stack: '"Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", P052, "Book Antiqua", Georgia, serif', tag: 'Classic book', k: 0.98, lh: 1.5 },
+  { id: 'garamond', name: 'Garamond', stack: 'Garamond, "EB Garamond", "Apple Garamond", Baskerville, "Baskerville Old Face", "Hoefler Text", "Times New Roman", serif', tag: 'Traditional', k: 1.04, lh: 1.45 },
+  { id: 'charter', name: 'Charter', stack: 'Charter, "Bitstream Charter", "Sitka Text", Cambria, "Noto Serif", serif', tag: 'Easy reading', k: 0.94, lh: 1.5 },
+  { id: 'georgia', name: 'Georgia', stack: 'Georgia, "DejaVu Serif", "Noto Serif", "Times New Roman", serif', tag: 'Familiar', k: 0.94, lh: 1.5 },
+  { id: 'antique', name: 'Antique', stack: 'Superclarendon, "Bookman Old Style", "URW Bookman", "URW Bookman L", "Georgia Pro", Georgia, serif', tag: 'Old-fashioned', k: 0.9, lh: 1.55 },
+  { id: 'didone', name: 'Didone', stack: 'Didot, "Bodoni 72", "Bodoni MT", "Noto Serif Display", "URW Palladio L", P052, Sylfaen, serif', tag: 'Elegant', k: 1.0, lh: 1.5 },
+  { id: 'times', name: 'Times', stack: '"Times New Roman", Times, "Liberation Serif", "Nimbus Roman", serif', tag: 'Newspaper', k: 1.02, lh: 1.45 },
+  { id: 'humanist', name: 'Humanist Sans', stack: 'Seravek, "Gill Sans Nova", "Gill Sans", Ubuntu, Calibri, "DejaVu Sans", "Source Sans Pro", sans-serif', tag: 'Modern', k: 0.98, lh: 1.5 },
+  { id: 'optima', name: 'Optima', stack: 'Optima, Candara, "Noto Sans", "Source Sans Pro", sans-serif', tag: 'Graceful', k: 0.98, lh: 1.5 },
+  { id: 'rounded', name: 'Rounded', stack: 'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari, "Arial Rounded MT", "Arial Rounded MT Bold", Calibri, sans-serif', tag: 'Friendly', k: 0.92, lh: 1.55 },
+  { id: 'typewriter', name: 'Typewriter', stack: '"American Typewriter", "Courier Prime", "Courier New", Courier, "Nimbus Mono PS", monospace', tag: 'Typewriter', k: 0.9, lh: 1.55 },
+  { id: 'handwriting', name: 'Handwriting', stack: '"Segoe Print", "Bradley Hand", Chilanka, "Comic Neue", "Comic Sans MS", casual, cursive', tag: 'Handwritten', k: 0.95, lh: 1.55 },
+];
+const fontById = id => FONTS.find(f => f.id === id) || FONTS[0];
+const SIZE_MIN = 13, SIZE_MAX = 24, SIZE_DEFAULT = 17;
+async function fontReady(font, px) {
+  if (!document.fonts || !document.fonts.load) return;
+  const fam = font.stack.split(',')[0];
+  try {
+    await withTimeout(Promise.all([
+      document.fonts.load(`400 ${px}px ${fam}`), document.fonts.load(`italic 400 ${px}px ${fam}`),
+      document.fonts.load(`600 ${px}px ${fam}`),
+    ]), 3500);
+  } catch (e) { /* offline or slow: fallback face is used */ }
+}
+
+/* ================= page sounds (synthesised paper) ================= */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+async function renderTurn(sr, seed, heavy) {
+  const dur = heavy ? 1.15 : 0.8, len = Math.ceil(sr * dur);
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const oc = new OAC(1, len, sr);
+  const rnd = mulberry32(seed * 7919 + (heavy ? 101 : 13));
+  const noise = oc.createBuffer(1, len, sr), nd = noise.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < len; i++) { // soft pink noise
+    const w = rnd() * 2 - 1;
+    b0 = 0.99765 * b0 + w * 0.0990460; b1 = 0.96300 * b1 + w * 0.2965164; b2 = 0.57000 * b2 + w * 1.0526913;
+    nd[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2;
+  }
+  const crk = oc.createBuffer(1, len, sr), cd = crk.getChannelData(0);
+  const peak = heavy ? 0.45 : 0.38;
+  let t = 0.012;
+  while (t < dur * 0.9) { // paper crackle: short grains, densest mid-turn
+    const x = t / dur, env = Math.exp(-Math.pow((x - peak) / 0.2, 2));
+    t += -Math.log(1 - rnd() + 1e-9) / (18 + (heavy ? 110 : 190) * env);
+    const st = Math.floor(t * sr), gl = Math.floor(sr * (0.0015 + rnd() * 0.009)), amp = (0.25 + rnd() * 0.75) * (0.12 + env);
+    for (let j = 0; j < gl && st + j < len; j++) cd[st + j] += (rnd() * 2 - 1) * amp * Math.exp(-j / (gl * 0.28));
+  }
+  const out = oc.createGain(); out.connect(oc.destination);
+  const s1 = oc.createBufferSource(); s1.buffer = noise; // the swish of air
+  const bp = oc.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
+  bp.frequency.setValueAtTime(heavy ? 380 : 850, 0);
+  bp.frequency.exponentialRampToValueAtTime(heavy ? 1700 : 3800, dur * peak);
+  bp.frequency.exponentialRampToValueAtTime(heavy ? 420 : 1100, dur * 0.88);
+  const g1 = oc.createGain();
+  g1.gain.setValueAtTime(0.0001, 0); g1.gain.exponentialRampToValueAtTime(heavy ? 0.9 : 0.75, dur * peak * 0.9);
+  g1.gain.exponentialRampToValueAtTime(0.0001, dur * 0.9);
+  s1.connect(bp); bp.connect(g1); g1.connect(out);
+  const s2 = oc.createBufferSource(); s2.buffer = crk;
+  const hp = oc.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = heavy ? 1400 : 2600;
+  const g2 = oc.createGain(); g2.gain.value = heavy ? 0.22 : 0.3;
+  s2.connect(hp); hp.connect(g2); g2.connect(out);
+  const land = dur * (heavy ? 0.66 : 0.7); // the page settling
+  const s3 = oc.createBufferSource(); s3.buffer = noise;
+  const lp = oc.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = heavy ? 320 : 900;
+  const g3 = oc.createGain();
+  g3.gain.setValueAtTime(0.0001, 0); g3.gain.setValueAtTime(0.0001, land - 0.025);
+  g3.gain.exponentialRampToValueAtTime(heavy ? 1.6 : 0.9, land); g3.gain.exponentialRampToValueAtTime(0.0001, land + (heavy ? 0.2 : 0.11));
+  s3.connect(lp); lp.connect(g3); g3.connect(out);
+  if (heavy) { // board meeting the book block
+    const o = oc.createOscillator(); o.frequency.setValueAtTime(92, land); o.frequency.exponentialRampToValueAtTime(52, land + 0.2);
+    const g4 = oc.createGain(); g4.gain.setValueAtTime(0.0001, 0); g4.gain.setValueAtTime(0.0001, land - 0.005);
+    g4.gain.exponentialRampToValueAtTime(0.55, land + 0.006); g4.gain.exponentialRampToValueAtTime(0.0001, land + 0.26);
+    o.connect(g4); g4.connect(out); o.start(0); o.stop(dur);
+  }
+  s1.start(0); s2.start(0); s3.start(0);
+  const buf = await new Promise(res => {
+    const p = oc.startRendering();
+    if (p && p.then) p.then(res); else oc.oncomplete = e => res(e.renderedBuffer);
+  });
+  const d = buf.getChannelData(0); let m = 0;
+  for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > m) m = a; }
+  const k = m > 0 ? 0.8 / m : 1, fade = Math.floor(sr * 0.01);
+  for (let i = 0; i < d.length; i++) d[i] *= k * Math.min(1, (d.length - i) / fade);
+  return buf;
+}
+const Sound = {
+  ctx: null, master: null, page: [], cover: [], ready: null, enabled: true, volume: 0.7,
+  init() {
+    if (this.ready) return this.ready;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { this.ready = Promise.resolve(false); return this.ready; }
+    try { this.ctx = new AC(); } catch (e) { this.ready = Promise.resolve(false); return this.ready; }
+    this.master = this.ctx.createGain(); this.master.gain.value = this.volume; this.master.connect(this.ctx.destination);
+    const sr = this.ctx.sampleRate;
+    this.ready = (async () => {
+      try {
+        this.cover.push(await renderTurn(sr, 3, true));
+        for (let i = 0; i < 4; i++) this.page.push(await renderTurn(sr, i + 1, false));
+        return true;
+      } catch (e) { return false; }
+    })();
+    return this.ready;
+  },
+  setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; },
+  async play(kind = 'page', { rate = 1, delay = 0, gain = 1 } = {}) {
+    if (!this.enabled || this.volume <= 0) return;
+    const t0 = performance.now();
+    const ok = await this.init();
+    if (!ok || performance.now() - t0 > 400) return; // too late to match the motion
+    if (this.ctx.state === 'suspended') { try { await this.ctx.resume(); } catch (e) { return; } }
+    const list = kind === 'cover' ? this.cover : this.page;
+    const buf = list[Math.floor(Math.random() * list.length)];
+    if (!buf) return;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    src.playbackRate.value = rate * (0.94 + Math.random() * 0.12);
+    const g = this.ctx.createGain(); g.gain.value = gain * (0.85 + Math.random() * 0.25);
+    src.connect(g); g.connect(this.master);
+    src.start(this.ctx.currentTime + delay / 1000);
+  },
+  riffle(n) { // several leaves at once
+    const c = Math.min(4, Math.max(2, Math.round(Math.log2(n + 1))));
+    for (let i = 0; i < c; i++) this.play('page', { rate: 1.25 + i * 0.08, delay: i * 85, gain: i === c - 1 ? 1 : 0.7 });
+  },
+};
+
+/* ================= storage ================= */
+const LS_BOOK = 'thebook.book.v1', LS_PREFS = 'thebook.prefs.v1';
+const Local = {
+  get(key) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
+  set(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; } },
+};
+
+/* ================= pages & text flow =================
+   Every writing page is a fixed-size contenteditable box. When a page overflows,
+   the overflow moves to the start of the next page (a paragraph split across pages
+   is marked .brk / .cont); when a page has room, it pulls text back from the next. */
+const FIRST_CONTENT = 3; // 0 inside cover, 1 title page, 2 dedication
+const Book = { pages: [], cache: [], lh: 25, readOnly: true, special: {} };
+let touched = new Set();
+
+function makePage() {
+  const el = document.createElement('div');
+  el.className = 'page';
+  el.innerHTML = '<div class="rh"></div><div class="text" role="textbox" aria-multiline="true" spellcheck="true"></div><div class="folio"></div><div class="edge e-l"></div><div class="edge e-r"></div>';
+  const text = el.querySelector('.text');
+  text.contentEditable = Book.readOnly ? 'false' : 'true';
+  return { el, text, rh: el.querySelector('.rh'), folio: el.querySelector('.folio') };
+}
+function addPage() {
+  const p = makePage();
+  $('#shelf').appendChild(p.el);
+  Book.pages.push(p); Book.cache.push('');
+  View.dirty = true; // the spread may have been showing the blank end page here
+  return p;
+}
+function removePage(k) {
+  const p = Book.pages[k];
+  p.el.remove(); Book.pages.splice(k, 1); Book.cache.splice(k, 1);
+  View.dirty = true;
+}
+const pageIndexOf = text => Book.pages.findIndex(p => p.text === text);
+const bookCount = () => { const n = FIRST_CONTENT + Book.pages.length; return n % 2 ? n + 1 : n; };
+function pageEl(i) {
+  if (i === 0) return Book.special.endpaper;
+  if (i === 1) return Book.special.title;
+  if (i === 2) return Book.special.dedi;
+  const k = i - FIRST_CONTENT;
+  return k < Book.pages.length ? Book.pages[k].el : Book.special.blank;
+}
+
+/* ---------- typography ---------- */
+function applyTypography(font, size) {
+  const px = Math.round(size * font.k * 2) / 2;
+  const lh = Math.round(px * font.lh);
+  const lines = Math.floor((PAGE_H - TEXT_TOP - TEXT_BOTTOM) / lh);
+  Book.lh = lh;
+  const st = document.documentElement.style;
+  st.setProperty('--font-book', font.stack);
+  st.setProperty('--fs', px + 'px');
+  st.setProperty('--lh', lh + 'px');
+  st.setProperty('--text-h', (lines * lh) + 'px');
+}
+
+/* ---------- block helpers ---------- */
+const isPB = b => b.tagName === 'H2';
+function blockOf(node, text) {
+  while (node && node.parentNode !== text) node = node.parentNode;
+  return node;
+}
+function textNodesOf(b) {
+  const out = [], w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+  let n; while ((n = w.nextNode())) if (n.length) out.push(n);
+  return out;
+}
+function isEmptyBlock(b) {
+  if (b.textContent.length) return false;
+  for (const c of b.children) if (c.tagName !== 'BR' && !c.classList.contains('cmark')) return false;
+  return true;
+}
+const hasDropCap = b => !b.classList.contains('cont') && b.previousElementSibling && b.previousElementSibling.tagName === 'H2';
+function lastRealChild(b) {
+  let c = b.lastChild;
+  while (c && c.nodeType === 1 && c.classList.contains('cmark')) c = c.previousSibling;
+  return c;
+}
+function joinInto(a, b) { // append b's content to a and remove b
+  if (isEmptyBlock(b)) { const m = b.querySelector('.cmark'); if (m) a.appendChild(m); b.remove(); return; }
+  if (isEmptyBlock(a)) { for (const br of Array.from(a.querySelectorAll('br'))) br.remove(); }
+  else { const lc = lastRealChild(a); if (lc && lc.nodeName === 'BR') lc.remove(); }
+  while (b.firstChild) a.appendChild(b.firstChild);
+  b.remove(); tidy(a);
+}
+const MERGEABLE = new Set(['B', 'STRONG', 'I', 'EM', 'U']);
+function tidy(el) { // merge <i>a</i><i>b</i> fragments created by splitting and joining
+  let c = el.firstChild;
+  while (c) {
+    const n = c.nextSibling;
+    if (c.nodeType === 1) {
+      if (MERGEABLE.has(c.tagName) && !c.childNodes.length) { c.remove(); c = n; continue; }
+      if (n && n.nodeType === 1 && MERGEABLE.has(c.tagName) && n.tagName === c.tagName && !c.attributes.length && !n.attributes.length) {
+        while (n.firstChild) c.appendChild(n.firstChild);
+        n.remove(); continue;
+      }
+      if (MERGEABLE.has(c.tagName)) tidy(c);
+    }
+    c = n;
+  }
+  el.normalize();
+}
+
+/* ---------- measuring ---------- */
+function lineCut(b, erTop, s, limit) {
+  const nodes = textNodesOf(b);
+  if (!nodes.length) return null;
+  const starts = []; let total = 0;
+  for (const n of nodes) { starts.push(total); total += n.length; }
+  const str = nodes.map(n => n.data).join('');
+  const rng = document.createRange();
+  const locate = g => {
+    let lo = 0, hi = nodes.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= g) lo = mid; else hi = mid - 1; }
+    return [nodes[lo], g - starts[lo]];
+  };
+  const bottomAt = g => {
+    for (let tries = 0; g < total && tries < 40; g++, tries++) {
+      const [n, o] = locate(g);
+      rng.setStart(n, o); rng.setEnd(n, o + 1);
+      const rs = rng.getClientRects();
+      if (rs.length) { const r = rs[rs.length - 1]; if (r.height > 0) return (r.bottom - erTop) / s; }
+    }
+    return null;
+  };
+  const min = hasDropCap(b) ? 1 : 0;
+  let lo = min, hi = total - 1, ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, bt = bottomAt(mid);
+    if (bt !== null && bt > limit) { ans = mid; hi = mid - 1; } else lo = mid + 1;
+  }
+  if (ans < 0) return null; // every visible glyph fits
+  let g = ans;
+  if (g > min && !/\s/.test(str[g - 1]) && !/\s/.test(str[g])) { // never split inside a word
+    let j = g; while (j > min && !/\s/.test(str[j - 1])) j--;
+    if (j > min) g = j;
+  }
+  if (g <= min) return 'start';
+  const [n, o] = locate(g);
+  return { node: n, offset: o };
+}
+function findCut(text) {
+  const kids = text.children;
+  if (!kids.length) return null;
+  const er = text.getBoundingClientRect();
+  const s = (er.height / text.offsetHeight) || 1;
+  const limit = text.clientHeight + 0.5;
+  for (let i = 0; i < kids.length; i++) {
+    const b = kids[i];
+    if (i > 0 && isPB(b)) return { before: b };
+    const r = b.getBoundingClientRect();
+    if ((r.bottom - er.top) / s <= limit) continue;
+    if (i > 0 && (r.top - er.top) / s >= limit - 2) return { before: b };
+    if (b.tagName === 'P') {
+      const c = lineCut(b, er.top, s, limit);
+      if (c === 'start') { if (i > 0) return { before: b }; continue; }
+      if (c) return { inside: b, node: c.node, offset: c.offset };
+      continue;
+    }
+    if (i > 0) return { before: b };
+  }
+  return null;
+}
+function extract(text, cut) {
+  const r = document.createRange();
+  if (cut.before) r.setStartBefore(cut.before); else r.setStart(cut.node, cut.offset);
+  r.setEnd(text, text.childNodes.length);
+  const frag = r.extractContents();
+  if (cut.inside) {
+    const f = frag.firstElementChild;
+    if (f) { f.classList.add('cont'); f.classList.remove('brk', 'ph'); f.removeAttribute('data-ph'); }
+  }
+  return frag;
+}
+function prepend(text, frag) {
+  const oldFirst = text.firstElementChild, newLast = frag.lastElementChild;
+  text.insertBefore(frag, text.firstChild);
+  if (oldFirst && newLast && oldFirst.classList.contains('cont') && oldFirst.tagName === 'P' && newLast.tagName === 'P') joinInto(newLast, oldFirst);
+}
+function pullFirst(text, next) {
+  const first = next.firstElementChild, last = text.lastElementChild;
+  if (first.classList.contains('cont') && last) {
+    if (last.tagName === 'P' && first.tagName === 'P') { joinInto(last, first); last.classList.remove('brk'); return; }
+    first.classList.remove('cont');
+  }
+  text.appendChild(first);
+}
+function usedHeight(text) {
+  const last = text.lastElementChild;
+  return last ? last.offsetTop + last.offsetHeight : 0;
+}
+const hasRoom = text => text.clientHeight - usedHeight(text) >= Book.lh - 2;
+
+/* ---------- settling ---------- */
+function settlePage(k) {
+  const text = Book.pages[k].text;
+  const cut = findCut(text);
+  if (cut) {
+    const frag = extract(text, cut);
+    if (k + 1 >= Book.pages.length) addPage();
+    prepend(Book.pages[k + 1].text, frag);
+    touched.add(k); touched.add(k + 1);
+    return true;
+  }
+  if (k + 1 >= Book.pages.length) return false;
+  const next = Book.pages[k + 1].text;
+  let changed = false;
+  while (hasRoom(text)) {
+    const first = next.firstElementChild;
+    if (!first || isPB(first)) break;
+    const len0 = text.textContent.length, n0 = text.childElementCount;
+    pullFirst(text, next);
+    const c = findCut(text);
+    if (c) {
+      prepend(next, extract(text, c));
+      if (text.textContent.length !== len0 || text.childElementCount !== n0) changed = true;
+      break;
+    }
+    changed = true;
+  }
+  if (changed) { touched.add(k); touched.add(k + 1); }
+  return changed;
+}
+let settleTimer = 0, settleFrom = -1;
+function settle(from, budget = 40) {
+  clearTimeout(settleTimer);
+  if (settleFrom >= 0) from = Math.min(from, settleFrom);
+  settleFrom = -1;
+  const t0 = performance.now();
+  let k = Math.max(0, from);
+  while (k < Book.pages.length) {
+    if (!settlePage(k)) break;
+    k++;
+    if (performance.now() - t0 > budget && k < Book.pages.length) {
+      settleFrom = k;
+      settleTimer = setTimeout(() => { const m = placeMarker(); settle(settleFrom, 14); const pos = restoreMarker(m); if (pos) focusAt(pos); refreshCache(); onStructure(); }, 0);
+      break;
+    }
+  }
+  tidyPages();
+}
+function tidyPages() {
+  for (let k = Book.pages.length - 1; k >= 1; k--) {
+    const t = Book.pages[k].text;
+    if (!t.childElementCount && !t.contains(document.activeElement)) { removePage(k); touched.add(Math.max(0, k - 1)); }
+  }
+  const t0 = Book.pages[0].text;
+  if (!t0.childElementCount) t0.innerHTML = '<p><br></p>';
+  const ks = Array.from(touched).sort((a, b) => a - b);
+  for (const k of ks) { if (k > 0) fixEdges(k - 1); if (Book.pages[k]) fixEdges(k); }
+}
+function fixEdges(k) {
+  const p = Book.pages[k]; if (!p) return;
+  const t = p.text, last = t.lastElementChild, first = t.firstElementChild;
+  const nx = Book.pages[k + 1] && Book.pages[k + 1].text.firstElementChild;
+  const cont = !!(nx && nx.classList.contains('cont'));
+  for (const b of t.children) {
+    if (b !== last || !cont) b.classList.remove('brk');
+    if (b !== first) b.classList.remove('cont');
+  }
+  if (last && cont && last.tagName === 'P') last.classList.add('brk');
+  if (k === 0 && first) first.classList.remove('cont');
+  // an empty continuation left behind at the top of a page carries nothing
+  if (first && first.classList.contains('cont') && isEmptyBlock(first) && first.nextElementSibling && !first.querySelector('.cmark')) first.remove();
+}
+function fixAllEdges() { for (let k = 0; k < Book.pages.length; k++) fixEdges(k); }
+function refreshCache(ks) {
+  const list = ks ? Array.from(ks) : Book.pages.map((_, i) => i);
+  for (const k of list) if (Book.pages[k]) Book.cache[k] = Book.pages[k].text.innerHTML;
+  Book.cache.length = Book.pages.length;
+}
+
+/* ---------- caret ---------- */
+function selInText() {
+  const s = getSelection();
+  if (!s || !s.rangeCount) return null;
+  const r = s.getRangeAt(0);
+  const el = r.endContainer.nodeType === 1 ? r.endContainer : r.endContainer.parentNode;
+  const text = el && el.closest ? el.closest('.text') : null;
+  return text ? { sel: s, range: r, text } : null;
+}
+function placeMarker() {
+  const s = selInText();
+  if (!s || pageIndexOf(s.text) < 0) return null;
+  const m = document.createElement('span'); m.className = 'cmark';
+  const r = s.range.cloneRange(); r.collapse(false);
+  if (r.startContainer === s.text) { // between blocks: move into the nearest block
+    const b = s.text.children[Math.min(r.startOffset, s.text.children.length - 1)];
+    if (!b) return null;
+    r.setStart(b, 0); r.collapse(true);
+  }
+  try { r.insertNode(m); } catch (e) { return null; }
+  return m;
+}
+function restoreMarker(m) {
+  if (!m || !m.isConnected) return null;
+  const text = m.closest('.text'), k = pageIndexOf(text);
+  const parent = m.parentNode, prev = m.previousSibling, next = m.nextSibling;
+  let node, off;
+  if (prev && prev.nodeType === 3) {
+    node = prev; off = prev.length;
+    if (next && next.nodeType === 3) { prev.appendData(next.data); next.remove(); }
+  } else if (next && next.nodeType === 3) { node = next; off = 0; }
+  else { node = parent; off = Array.prototype.indexOf.call(parent.childNodes, m); }
+  m.remove();
+  return { k, node, off, text };
+}
+function focusAt(pos) {
+  if (!pos || !pos.node || !pos.node.isConnected) return;
+  const text = pos.text || (pos.node.nodeType === 1 ? pos.node : pos.node.parentNode).closest('.text');
+  if (!text || text.contentEditable !== 'true') return;
+  text.focus({ preventScroll: true });
+  const r = document.createRange();
+  try { r.setStart(pos.node, Math.min(pos.off, pos.node.nodeType === 3 ? pos.node.length : pos.node.childNodes.length)); } catch (e) { return; }
+  r.collapse(true);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function edgePos(k, atEnd) {
+  const p = Book.pages[k]; if (!p) return null;
+  const t = p.text;
+  if (!t.childElementCount) t.innerHTML = '<p><br></p>';
+  let b = atEnd ? t.lastElementChild : t.firstElementChild;
+  if (b.tagName === 'HR') {
+    const np = document.createElement('p'); np.innerHTML = '<br>';
+    if (atEnd) t.appendChild(np); else t.insertBefore(np, b);
+    b = np;
+  }
+  const tn = textNodesOf(b);
+  if (!tn.length) return { k, node: b, off: 0, text: t };
+  const n = atEnd ? tn[tn.length - 1] : tn[0];
+  return { k, node: n, off: atEnd ? n.length : 0, text: t };
+}
+function caretInfo() {
+  const s = selInText(); if (!s) return null;
+  const k = pageIndexOf(s.text); if (k < 0) return null;
+  let node = s.range.endContainer, off = s.range.endOffset;
+  if (node === s.text) {
+    const b = s.text.children[Math.min(off, s.text.children.length - 1)];
+    return { k, b: b ? Array.prototype.indexOf.call(s.text.children, b) : 0, o: 0 };
+  }
+  const block = blockOf(node, s.text);
+  if (!block) return null;
+  const pre = document.createRange(); pre.setStart(block, 0); pre.setEnd(node, off);
+  return { k, b: Array.prototype.indexOf.call(s.text.children, block), o: pre.toString().length };
+}
+function posFromInfo(ci) {
+  const p = ci && Book.pages[ci.k]; if (!p) return null;
+  const block = p.text.children[ci.b] || p.text.lastElementChild; if (!block) return null;
+  let o = ci.o; const nodes = textNodesOf(block);
+  for (const n of nodes) { if (o <= n.length) return { k: ci.k, node: n, off: o, text: p.text }; o -= n.length; }
+  const last = nodes[nodes.length - 1];
+  return last ? { k: ci.k, node: last, off: last.length, text: p.text } : { k: ci.k, node: block, off: 0, text: p.text };
+}
+
+/* ---------- cleaning pasted or browser-made markup ---------- */
+const INLINE_OK = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR']);
+const BLOCKISH = 'p,div,h1,h2,h3,h4,h5,h6,ul,ol,li,blockquote,pre,hr,table,tr,td,section,article,header,footer';
+function needsSanitize(t) {
+  for (const n of t.childNodes) {
+    if (n.nodeType === 3) return true;
+    if (n.nodeType === 1 && n.tagName !== 'P' && n.tagName !== 'H2' && n.tagName !== 'HR') return true;
+  }
+  return !!t.querySelector('span:not(.cmark),font,a,div,img,[style],p p,p h2,h2 p,p div,h1,h3,h4,h5,h6,ul,ol,li,blockquote,pre,table');
+}
+function cleanInline(el) {
+  for (const c of Array.from(el.childNodes)) {
+    if (c.nodeType === 3) continue;
+    if (c.nodeType !== 1) { c.remove(); continue; }
+    if (c.classList.contains('cmark')) continue;
+    if (INLINE_OK.has(c.tagName)) {
+      for (const a of Array.from(c.attributes)) c.removeAttribute(a.name);
+      cleanInline(c); continue;
+    }
+    if (c.tagName === 'IMG' || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') { c.remove(); continue; }
+    cleanInline(c);
+    while (c.firstChild) el.insertBefore(c.firstChild, c);
+    c.remove();
+  }
+}
+function setBlockAttrs(b) {
+  const keep = b.tagName === 'P' ? ['cont', 'brk'] : b.tagName === 'H2' ? ['chapter', 'ph'] : ['scene'];
+  const cls = Array.from(b.classList).filter(c => keep.includes(c));
+  const num = b.getAttribute('data-num');
+  for (const a of Array.from(b.attributes)) b.removeAttribute(a.name);
+  if (b.tagName === 'H2') { cls.push('chapter'); if (num) b.setAttribute('data-num', num); }
+  if (b.tagName === 'HR') cls.push('scene');
+  if (cls.length) b.className = Array.from(new Set(cls)).join(' ');
+}
+function normalizeBlocks(container) {
+  let again = true, guard = 0;
+  while (again && guard++ < 50) {
+    again = false; let cur = null;
+    for (const node of Array.from(container.childNodes)) {
+      if (node.nodeType === 3) {
+        if (!node.data.trim() && !cur) { node.remove(); continue; }
+        if (!cur) { cur = document.createElement('p'); container.insertBefore(cur, node); }
+        cur.appendChild(node); continue;
+      }
+      if (node.nodeType !== 1) { node.remove(); continue; }
+      const tag = node.tagName;
+      if (node.classList.contains('cmark') || !node.matches(BLOCKISH)) {
+        if (tag === 'BR' && !cur) { const p = document.createElement('p'); container.insertBefore(p, node); p.appendChild(node); cur = null; continue; }
+        if (!cur) { cur = document.createElement('p'); container.insertBefore(cur, node); }
+        cur.appendChild(node); continue;
+      }
+      cur = null;
+      if (tag === 'HR') { setBlockAttrs(node); continue; }
+      if (node.querySelector(BLOCKISH)) { // nested blocks: lift the children out
+        while (node.firstChild) container.insertBefore(node.firstChild, node);
+        node.remove(); again = true; break;
+      }
+      let b = node;
+      if (tag !== 'P' && tag !== 'H2') {
+        b = document.createElement('p');
+        while (node.firstChild) b.appendChild(node.firstChild);
+        node.replaceWith(b);
+      }
+      setBlockAttrs(b); cleanInline(b);
+      if (!b.childNodes.length) b.innerHTML = '<br>';
+    }
+  }
+}
+function parseBlocks(html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html || '';
+  const box = document.createElement('div');
+  box.appendChild(tpl.content);
+  normalizeBlocks(box);
+  for (const b of box.children) { b.classList.remove('cont', 'brk', 'ph'); b.removeAttribute('data-ph'); }
+  return Array.from(box.children);
+}
+function defaultBlocks() { return parseBlocks('<h2></h2><p><br></p>'); }
+
+/* ---------- serialising & paginating ---------- */
+function blocksHTML() {
+  const out = [];
+  for (const p of Book.pages) {
+    for (const b of p.text.children) {
+      let inner = b.innerHTML;
+      if (inner.includes('cmark')) { const c = b.cloneNode(true); c.querySelectorAll('.cmark').forEach(x => x.remove()); inner = c.innerHTML; }
+      const prev = out[out.length - 1];
+      if (b.classList.contains('cont') && prev && prev.tag === 'P' && b.tagName === 'P') {
+        prev.inner = prev.inner.replace(/<br\s*\/?>$/i, '') + inner; continue;
+      }
+      out.push({ tag: b.tagName, inner });
+    }
+  }
+  return out.map(o => o.tag === 'H2' ? `<h2>${o.inner === '<br>' ? '' : o.inner}</h2>` : o.tag === 'HR' ? '<hr>' : `<p>${o.inner || '<br>'}</p>`);
+}
+function paginate(blocks) {
+  for (const p of Book.pages) p.el.remove();
+  Book.pages = []; Book.cache = [];
+  if (!blocks.length) blocks = defaultBlocks();
+  let cur = addPage();
+  for (const b of blocks) {
+    if (isPB(b) && cur.text.childElementCount) cur = addPage();
+    cur.text.appendChild(b);
+    let guard = 0, cut;
+    while (guard++ < 400 && (cut = findCut(cur.text))) {
+      const frag = extract(cur.text, cut);
+      cur = addPage(); cur.text.appendChild(frag);
+    }
+  }
+  fixAllEdges(); refreshCache(); View.dirty = true;
+}
+function reflowAll() { // after a font or size change: re-typeset everything, carrying the caret along
+  placeMarker();
+  paginate(parseBlocks(blocksWithMarker()));
+  renumber(); updatePlaceholders();
+  const mk = document.querySelector('#shelf .cmark, #book .cmark');
+  return mk ? restoreMarker(mk) : null;
+}
+function blocksWithMarker() {
+  const out = [];
+  for (const p of Book.pages) for (const b of p.text.children) {
+    const prev = out[out.length - 1];
+    if (b.classList.contains('cont') && prev && prev.tag === 'P' && b.tagName === 'P') { prev.inner = prev.inner.replace(/<br\s*\/?>$/i, '') + b.innerHTML; continue; }
+    out.push({ tag: b.tagName, inner: b.innerHTML });
+  }
+  return out.map(o => o.tag === 'H2' ? `<h2>${o.inner}</h2>` : o.tag === 'HR' ? '<hr>' : `<p>${o.inner || '<br>'}</p>`).join('');
+}
+
+/* ---------- chapters, heads, placeholders ---------- */
+function renumber() {
+  let n = 0;
+  for (const p of Book.pages) for (const h of p.text.querySelectorAll(':scope > h2')) {
+    n++; const w = numWord(n);
+    if (h.getAttribute('data-num') !== w) h.setAttribute('data-num', w);
+    h.classList.add('chapter');
+    h.classList.toggle('ph', !h.textContent.trim());
+  }
+}
+function chapters() {
+  const out = []; let n = 0;
+  Book.pages.forEach((p, k) => {
+    for (const h of p.text.querySelectorAll(':scope > h2')) { n++; out.push({ n, k, title: h.textContent.trim() }); }
+  });
+  return out;
+}
+function chapterTitleFor(k) {
+  for (let i = k; i >= 0; i--) {
+    const hs = Book.pages[i].text.querySelectorAll(':scope > h2');
+    if (hs.length) return hs[hs.length - 1].textContent.trim() || 'Chapter ' + numWord(chapters().filter(c => c.k <= i).length);
+  }
+  return bookTitle();
+}
+function decorate(k) { // running head + folio for one content page
+  const p = Book.pages[k]; if (!p) return;
+  const idx = k + FIRST_CONTENT, left = idx % 2 === 0;
+  p.el.classList.toggle('left', left); p.el.classList.toggle('right', !left);
+  const opening = !!(p.text.firstElementChild && p.text.firstElementChild.tagName === 'H2');
+  p.el.classList.toggle('opening', opening);
+  p.rh.textContent = left ? bookTitle() : chapterTitleFor(k);
+  p.folio.textContent = String(k + 1);
+}
+function updatePlaceholders() {
+  const only = Book.pages.length === 1 ? Book.pages[0].text : null;
+  $$('.text p.ph').forEach(p => { if (!only || p.parentNode !== only) { p.classList.remove('ph'); p.removeAttribute('data-ph'); } });
+  if (only) {
+    const blocks = Array.from(only.children);
+    const empty = blocks.every(b => isEmptyBlock(b) || b.tagName === 'H2' || b.tagName === 'HR');
+    const target = blocks.find(b => b.tagName === 'P');
+    for (const b of blocks) if (b.tagName === 'P' && (b !== target || !empty)) { b.classList.remove('ph'); b.removeAttribute('data-ph'); }
+    if (target && empty && isEmptyBlock(target) && !only.querySelectorAll(':scope > p')[1]) {
+      target.classList.add('ph'); target.setAttribute('data-ph', 'Begin your story here…');
+    } else if (target) { target.classList.remove('ph'); target.removeAttribute('data-ph'); }
+  }
+  for (const p of Book.pages) for (const h of p.text.querySelectorAll(':scope > h2')) h.classList.toggle('ph', !h.textContent.trim());
+}
+
+/* ================= the open book: spreads, turning, cover ================= */
+const View = { mode: 'spread', at: 0, open: false, busy: false, dirty: true, s: 1, anim: 0, drag: null };
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function animate(dur, step) {
+  const id = ++View.anim;
+  return new Promise(res => {
+    const t0 = performance.now();
+    const tick = now => {
+      if (id !== View.anim) { res(false); return; }
+      const t = Math.min(1, (now - t0) / dur);
+      step(t);
+      if (t < 1) requestAnimationFrame(tick); else res(true);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+const spreadCount = () => bookCount() / 2;
+const lastContentIndex = () => FIRST_CONTENT + Book.pages.length - 1;
+function viewPages() { return View.mode === 'spread' ? [2 * View.at, 2 * View.at + 1] : [View.at]; }
+const minAt = () => View.mode === 'spread' ? 0 : 1;
+const maxAt = () => View.mode === 'spread' ? spreadCount() - 1 : lastContentIndex();
+const atFor = i => View.mode === 'spread' ? i >> 1 : Math.max(1, Math.min(i, lastContentIndex()));
+const isContentEl = el => Book.pages.some(p => p.el === el);
+
+function render() {
+  View.at = clamp(View.at, minAt(), maxAt());
+  const slotL = $('#slotL'), slotR = $('#slotR');
+  const idx = viewPages();
+  const want = View.mode === 'spread' ? [pageEl(idx[0]), pageEl(idx[1])] : [null, pageEl(idx[0])];
+  for (const el of [slotL.firstElementChild, slotR.firstElementChild]) {
+    if (el && !want.includes(el)) $('#shelf').appendChild(el);
+  }
+  if (want[0]) { if (slotL.firstElementChild !== want[0]) slotL.replaceChildren(want[0]); } else slotL.replaceChildren();
+  if (slotR.firstElementChild !== want[1]) slotR.replaceChildren(want[1]);
+  for (const i of idx) { const k = i - FIRST_CONTENT; if (k >= 0 && k < Book.pages.length) decorate(k); }
+  View.dirty = false;
+  updatePager(); updateStacks();
+}
+function updateStacks() {
+  if (View.mode !== 'spread') return;
+  const prog = maxAt() ? View.at / maxAt() : 0;
+  const L = Math.round(1 + 6 * prog), R = Math.round(1 + 6 * (1 - prog));
+  const sh = (n, dir) => Array.from({ length: n }, (_, i) => `${dir * (i + 1)}px ${Math.ceil((i + 1) / 2)}px 0 ${i % 2 ? 'var(--paper-2)' : 'var(--paper-3)'}`).join(',');
+  $('#slotL').style.boxShadow = sh(L, -1);
+  $('#slotR').style.boxShadow = sh(R, 1);
+}
+function pageName(i) {
+  if (i === 1) return 'Title page';
+  if (i === 2) return 'Dedication';
+  const k = i - FIRST_CONTENT;
+  return k >= 0 && k < Book.pages.length ? k + 1 : null;
+}
+function updatePager() {
+  const where = $('#where'), wc = $('#wc');
+  let label = 'Closed';
+  if (View.open) {
+    const names = viewPages().map(pageName).filter(v => v !== null);
+    const nums = names.filter(n => typeof n === 'number'), words = names.filter(n => typeof n === 'string');
+    const numLabel = nums.length === 2 ? `Pages ${nums[0]}–${nums[1]}` : nums.length === 1 ? `Page ${nums[0]}` : '';
+    label = [...words, numLabel].filter(Boolean).join(' · ') || 'Inside cover';
+  }
+  where.firstChild.nodeValue = label;
+  wc.textContent = `${Stats.words.toLocaleString()} ${Stats.words === 1 ? 'word' : 'words'} · ${Book.pages.length} ${Book.pages.length === 1 ? 'page' : 'pages'}`;
+  $('#prev').disabled = !View.open;
+  $('#next').disabled = View.open && View.at >= maxAt();
+  $('#prev').setAttribute('aria-label', View.open && View.at === minAt() ? 'Close the book' : 'Previous page');
+  $('#next').setAttribute('aria-label', View.open ? 'Next page' : 'Open the book');
+}
+
+/* ---------- layout & scale ---------- */
+function layout() {
+  const st = $('#stage').getBoundingClientRect();
+  const mode = (st.width < 760 || st.width < st.height * 1.02) ? 'single' : 'spread';
+  if (mode !== View.mode) switchMode(mode);
+  const W = (mode === 'spread' ? 1000 : 500) + 30, H = 750 + 50;
+  const s = clamp(Math.min((st.width - 4) / W, (st.height - 4) / H), 0.2, 1.8);
+  View.s = s;
+  document.documentElement.style.setProperty('--s', s.toFixed(4));
+  const box = $('#bookBox');
+  box.style.width = ((mode === 'spread' ? 1000 : 500) * s) + 'px';
+  box.style.height = (750 * s) + 'px';
+}
+function switchMode(mode) {
+  const idx = viewPages();
+  View.mode = mode;
+  const sh = $('#shift'); sh.style.transition = 'none';
+  $('#book').classList.toggle('single', mode === 'single');
+  void sh.offsetWidth; sh.style.transition = '';
+  if (mode === 'single') {
+    const pick = idx.find(i => i >= FIRST_CONTENT && i <= lastContentIndex() && pageEl(i).contains(document.activeElement)) ?? idx.filter(i => i >= 1 && i <= lastContentIndex()).pop() ?? 1;
+    View.at = pick;
+  } else View.at = idx[0] >> 1;
+  render();
+}
+
+/* ---------- turning pages ---------- */
+function clonePage(el) {
+  const c = el.cloneNode(true);
+  c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+  c.querySelectorAll('[contenteditable]').forEach(n => n.removeAttribute('contenteditable'));
+  c.querySelectorAll('.cmark').forEach(n => n.remove());
+  c.setAttribute('inert', '');
+  return c;
+}
+function makeLeaf(frontEl, backEl) {
+  const leaf = document.createElement('div'); leaf.className = 'leaf';
+  const front = document.createElement('div'); front.className = 'face front';
+  const back = document.createElement('div'); back.className = 'face back';
+  const sf = document.createElement('div'); sf.className = 'shade';
+  const sb = document.createElement('div'); sb.className = 'shade';
+  front.append(frontEl, sf); back.append(backEl, sb);
+  leaf.append(front, back);
+  const castR = document.createElement('div'); castR.className = 'cast r';
+  const castL = document.createElement('div'); castL.className = 'cast l'; castL.style.right = 'auto';
+  return { leaf, sf, sb, castR, castL };
+}
+function setAngle(L, deg) {
+  const a = clamp(-deg / 180, 0, 1), lift = Math.sin(a * Math.PI), edge = Math.cos(a * Math.PI) * PAGE_W;
+  const base = View.mode === 'spread' ? PAGE_W : 0;
+  L.leaf.style.transform = `rotateY(${deg.toFixed(2)}deg)`;
+  L.sf.style.opacity = Math.min(1, a * 2.2).toFixed(3);
+  L.sb.style.opacity = Math.min(1, (1 - a) * 2.2).toFixed(3);
+  const w = 30 + 110 * lift;
+  if (a < 0.5) {
+    L.castR.style.left = (base + edge) + 'px'; L.castR.style.width = w + 'px'; L.castR.style.opacity = (lift * 0.9).toFixed(3);
+    L.castL.style.opacity = 0;
+  } else {
+    L.castL.style.left = (base + edge - w) + 'px'; L.castL.style.width = w + 'px'; L.castL.style.opacity = (lift * 0.9).toFixed(3);
+    L.castR.style.opacity = 0;
+  }
+}
+function buildFlip(target) { // returns the overlay for turning from View.at to target (and moves the real pages)
+  const dir = target > View.at ? 1 : -1;
+  const layer = $('#flip');
+  layer.replaceChildren();
+  let L, under = null;
+  if (View.mode === 'spread') {
+    const [oa, ob] = viewPages();
+    const oldL = clonePage(pageEl(oa)), oldR = clonePage(pageEl(ob));
+    View.at = target; render();
+    const [na, nb] = viewPages();
+    const newL = clonePage(pageEl(na)), newR = clonePage(pageEl(nb));
+    under = document.createElement('div'); under.className = 'under';
+    under.style.left = dir > 0 ? '0px' : PAGE_W + 'px';
+    under.appendChild(dir > 0 ? oldL : oldR);
+    L = makeLeaf(dir > 0 ? oldR : newR, dir > 0 ? newL : oldL);
+  } else {
+    const old = clonePage(pageEl(View.at));
+    View.at = target; render();
+    const neu = clonePage(pageEl(View.at));
+    const blank = document.createElement('div'); blank.className = 'page blank-back';
+    if (dir < 0) { under = document.createElement('div'); under.className = 'under'; under.style.left = '0px'; under.appendChild(old); }
+    L = makeLeaf(dir > 0 ? old : neu, blank);
+  }
+  if (under) layer.appendChild(under);
+  layer.append(L.castR, L.castL, L.leaf);
+  L.dir = dir;
+  return L;
+}
+async function turnTo(target, { sound = true, dur = 680 } = {}) {
+  if (!View.open) return;
+  target = clamp(target, minAt(), maxAt());
+  if (target === View.at) return;
+  if (View.drag) return;
+  const n = Math.abs(target - View.at);
+  if (sound) { if (n > 1) Sound.riffle(n); else Sound.play('page'); }
+  if (reduceMotion.matches) { View.at = target; render(); return; }
+  if (View.busy) View.anim++; // cut the previous turn short
+  View.busy = true;
+  const L = buildFlip(target);
+  const a0 = L.dir > 0 ? 0 : -180, a1 = L.dir > 0 ? -180 : 0;
+  const done = await animate(n > 1 ? dur * 0.85 : dur, t => setAngle(L, a0 + (a1 - a0) * ease(t)));
+  if (done) { $('#flip').replaceChildren(); View.busy = false; }
+}
+const next = () => View.open ? turnTo(View.at + 1) : openBook();
+const prev = () => { if (!View.open) return; if (View.at <= minAt()) closeBook(); else turnTo(View.at - 1); };
+function goToIndex(i, opts) { if (View.open) turnTo(atFor(i), opts); }
+function ensureVisible(k) { // make content page k visible (turning if needed); synchronous render
+  const i = k + FIRST_CONTENT;
+  if (viewPages().includes(i)) { if (!pageEl(i).closest('.slot')) render(); return; }
+  turnTo(atFor(i));
+}
+
+/* ---------- dragging a page corner ---------- */
+function beginDrag(forward) {
+  if (View.mode !== 'spread' || View.busy) return false;
+  const target = View.at + (forward ? 1 : -1);
+  if (target < minAt() || target > maxAt()) return false;
+  const from = View.at;
+  const L = buildFlip(target);
+  View.drag = { L, from, target, forward, last: [], };
+  setAngle(L, forward ? 0 : -180);
+  return true;
+}
+function dragTo(x) {
+  const d = View.drag; if (!d) return;
+  const r = $('#bookBox').getBoundingClientRect();
+  const spine = r.left + PAGE_W * View.s;
+  const dx = clamp((x - spine) / (PAGE_W * View.s), -1, 1);
+  const deg = -Math.acos(dx) * 180 / Math.PI;
+  d.deg = deg; d.last.push([performance.now(), x]); if (d.last.length > 6) d.last.shift();
+  setAngle(d.L, deg);
+}
+async function endDrag() {
+  const d = View.drag; if (!d) return;
+  const deg = d.deg ?? (d.forward ? 0 : -180);
+  let v = 0;
+  if (d.last.length > 1) { const [t0, x0] = d.last[0], [t1, x1] = d.last[d.last.length - 1]; v = (x1 - x0) / Math.max(1, t1 - t0); }
+  const complete = d.forward ? (deg < -80 || v < -0.6) : (deg > -100 || v > 0.6);
+  const endDeg = complete ? (d.forward ? -180 : 0) : (d.forward ? 0 : -180);
+  if (complete) Sound.play('page', { rate: 1.1 });
+  View.busy = true;
+  await animate(Math.max(160, Math.abs(endDeg - deg) / 180 * 520), t => setAngle(d.L, deg + (endDeg - deg) * ease(t)));
+  View.drag = null;
+  $('#flip').replaceChildren();
+  if (!complete) { View.at = d.from; render(); }
+  View.busy = false;
+}
+function onEdgeDown(e) {
+  const edge = e.target.closest('.edge');
+  if (!edge || !View.open || e.button > 0) return;
+  const forward = edge.classList.contains('e-r');
+  e.preventDefault();
+  const sx = e.clientX, sy = e.clientY;
+  let dragging = false;
+  const move = ev => {
+    if (!dragging && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) {
+      dragging = beginDrag(forward);
+      if (!dragging) { cleanup(); return; }
+    }
+    if (dragging) dragTo(ev.clientX);
+  };
+  const up = () => { cleanup(); if (dragging) endDrag(); else (forward ? next() : prev()); };
+  const cleanup = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+
+/* ---------- the cover ---------- */
+async function openBook(opts = {}) {
+  if (View.open) return;
+  Sound.init();
+  View.open = true;
+  if (opts.instant) {
+    const sh = $('#shift'); sh.style.transition = 'none';
+    render(); $('#book').classList.remove('closed');
+    void sh.offsetWidth; sh.style.transition = '';
+    const c = $('#cover'); c.hidden = true; c.setAttribute('aria-hidden', 'true'); c.tabIndex = -1;
+    updatePager(); return;
+  }
+  const cover = $('#cover');
+  render();
+  const landing = View.mode === 'spread' ? pageEl(2 * View.at) : Book.special.endpaper;
+  $('#coverBack').replaceChildren(clonePage(landing));
+  if (!reduceMotion.matches) $('#book').classList.add('opening');
+  $('#book').classList.remove('closed');
+  Sound.play('cover');
+  cover.setAttribute('aria-hidden', 'true'); cover.tabIndex = -1;
+  if (!reduceMotion.matches) {
+    View.busy = true;
+    const done = await animate(1050, t => { cover.style.transform = `rotateY(${(-180 * ease(t)).toFixed(2)}deg)`; });
+    $('#book').classList.remove('opening');
+    if (!done) return;
+  }
+  cover.hidden = true; View.busy = false;
+  updatePager(); hintCorner();
+}
+async function closeBook() {
+  if (!View.open || View.drag) return;
+  View.anim++; $('#flip').replaceChildren();
+  const cover = $('#cover');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const showing = View.mode === 'spread' ? pageEl(2 * View.at) : Book.special.endpaper;
+  $('#coverBack').replaceChildren(clonePage(showing));
+  cover.hidden = false; cover.style.transform = 'rotateY(-180deg)';
+  Sound.play('cover');
+  $('#book').classList.add('closed');
+  View.open = false; updatePager();
+  if (!reduceMotion.matches) {
+    View.busy = true;
+    await animate(1000, t => { cover.style.transform = `rotateY(${(-180 * (1 - ease(t))).toFixed(2)}deg)`; });
+  }
+  cover.style.transform = ''; View.busy = false;
+  cover.removeAttribute('aria-hidden'); cover.tabIndex = 0;
+  savePrefs();
+}
+function hintCorner() {
+  if (Prefs.hinted) return;
+  Prefs.hinted = true; savePrefs();
+  const r = $('#slotR .edge.e-r');
+  if (r) { r.classList.add('hint'); setTimeout(() => r.classList.remove('hint'), 3400); }
+}
+
+/* ================= state ================= */
+const Prefs = Object.assign({ sound: true, volume: 0.7, page: 1, hinted: false }, Local.get(LS_PREFS) || {});
+let prefsTimer = 0;
+function savePrefs() {
+  if (View.open) Prefs.page = viewPages()[0];
+  Prefs.sound = Sound.enabled; Prefs.volume = Sound.volume;
+  clearTimeout(prefsTimer); prefsTimer = setTimeout(() => Local.set(LS_PREFS, Prefs), 300);
+}
+const Doc = { title: APP_NAME, author: '', dedication: '', font: 'oldstyle', size: SIZE_DEFAULT, savedAt: 0 };
+const Stats = { words: 0 };
+const Save = { dirty: false, lt: 0, editable: false, reader: false, warned: false };
+let composing = false;
+const docMeta = () => ({ v: 1, title: Doc.title, author: Doc.author, dedication: Doc.dedication, font: Doc.font, size: Doc.size, savedAt: Doc.savedAt });
+function bookTitle() { return (Doc.title || '').trim() || APP_NAME; }
+function fileBase() { return bookTitle().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || APP_NAME; }
+function applyDoc(meta) {
+  if (!meta) return;
+  if (typeof meta.title === 'string') Doc.title = meta.title.slice(0, 120);
+  if (typeof meta.author === 'string') Doc.author = meta.author.slice(0, 80);
+  if (typeof meta.dedication === 'string') Doc.dedication = meta.dedication.slice(0, 400);
+  if (meta.font && FONTS.some(f => f.id === meta.font)) Doc.font = meta.font;
+  if (Number.isFinite(meta.size)) Doc.size = clamp(Math.round(meta.size), SIZE_MIN, SIZE_MAX);
+  Doc.savedAt = meta.savedAt || 0;
+  showDoc();
+}
+function showDoc() {
+  const a = $('#author'), d = $('#dedication'), tf = $('#titleField');
+  if (a && document.activeElement !== a) a.textContent = Doc.author;
+  if (d && document.activeElement !== d) d.textContent = Doc.dedication;
+  if (tf && document.activeElement !== tf) tf.textContent = Doc.title;
+  $('#coverAuthor').textContent = Doc.author;
+  $$('[data-bind="author"]').forEach(el => el.textContent = Doc.author);
+  $$('[data-bind="author-or"]').forEach(el => el.textContent = Doc.author || 'the author');
+  $$('[data-bind="year"]').forEach(el => el.textContent = YEAR);
+  $$('.titlepage .by').forEach(el => el.classList.toggle('no-author', !Doc.author));
+  const f = fontById(Doc.font);
+  $('#fontName').textContent = f.name; $('#sizeVal').textContent = Doc.size;
+  showTitle();
+}
+function showTitle() {
+  const t = bookTitle(), n = t.length;
+  const ct = $('#coverTitle');
+  ct.textContent = t;
+  ct.style.setProperty('--ct', (n <= 10 ? 76 : n <= 18 ? 66 : n <= 30 ? 58 : n <= 48 ? 50 : n <= 70 ? 42 : 34) + 'px');
+  const tf = $('#titleField');
+  if (tf) tf.style.setProperty('--tt', (n <= 12 ? 56 : n <= 30 ? 50 : n <= 50 ? 42 : n <= 80 ? 34 : 28) + 'px');
+  $('#cover').setAttribute('aria-label', 'Open the book: ' + t);
+  document.title = t === APP_NAME ? APP_NAME : `${t} · ${APP_NAME}`;
+  for (const i of viewPages()) { const k = i - FIRST_CONTENT; if (k >= 0 && k < Book.pages.length) decorate(k); }
+}
+
+/* ================= saving (in this browser) ================= */
+function markDirty() {
+  if (!Save.editable) return;
+  Doc.savedAt = Date.now(); Save.dirty = true;
+  clearTimeout(Save.lt); Save.lt = setTimeout(saveLocal, 500);
+  setStatus('saving', 'Saving…');
+}
+function saveLocal() {
+  clearTimeout(Save.lt);
+  if (!Save.editable) return;
+  const ok = Local.set(LS_BOOK, { meta: docMeta(), html: blocksHTML().join('') });
+  Save.dirty = !ok;
+  setStatus(ok ? 'local' : 'error', ok ? 'Saved in this browser' : 'Not saved');
+  if (!ok && !Save.warned) { Save.warned = true; toast('This browser is not keeping your writing. Use Book → Save book file to keep a copy.', 6000); }
+}
+function setEditable(on) {
+  Save.editable = on; Book.readOnly = !on;
+  for (const p of Book.pages) p.text.contentEditable = on ? 'true' : 'false';
+  const plain = (() => { const d = document.createElement('div'); d.contentEditable = 'plaintext-only'; return d.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true'; })();
+  for (const f of [$('#titleField'), $('#author'), $('#dedication')]) if (f) f.contentEditable = on ? plain : 'false';
+  $$('.edit-only').forEach(el => el.hidden = !on);
+  $$('.author-only').forEach(el => el.hidden = !on || Save.reader);
+}
+
+/* ================= editing pipeline ================= */
+function onStructure() {
+  if (View.dirty) render();
+  else { for (const i of viewPages()) { const k = i - FIRST_CONTENT; if (k >= 0 && k < Book.pages.length) decorate(k); } updatePager(); }
+}
+let renumTimer = 0;
+function afterEdit(k, from = k) {
+  if (k < 0 || !Book.pages[k]) return;
+  const m = placeMarker();
+  const t = Book.pages[k].text;
+  if (needsSanitize(t)) normalizeBlocks(t);
+  touched = new Set([k]);
+  fixEdges(k); if (k > 0) fixEdges(k - 1);
+  settle(Math.min(from, k));
+  const pos = restoreMarker(m);
+  refreshCache(touched);
+  clearTimeout(renumTimer); renumTimer = setTimeout(() => { renumber(); onStructure(); }, 120);
+  updatePlaceholders(); onStructure();
+  if (pos && pos.k >= 0) { ensureVisible(pos.k); focusAt(pos); }
+  markDirty(); countWords();
+}
+function finishStructural(m, from) {
+  touched = new Set([Math.max(0, from), from + 1]);
+  settle(Math.max(0, from));
+  const pos = restoreMarker(m);
+  refreshCache(); renumber(); updatePlaceholders(); View.dirty = true; onStructure();
+  if (pos && pos.k >= 0) { ensureVisible(pos.k); focusAt(pos); }
+  markDirty(); countWords();
+}
+let wcTimer = 0;
+function countWords() {
+  clearTimeout(wcTimer);
+  wcTimer = setTimeout(() => {
+    let n = 0;
+    for (const p of Book.pages) for (const b of p.text.children) { const s = b.textContent.trim(); if (s) n += s.split(/\s+/).length; }
+    Stats.words = n; updatePager();
+  }, 350);
+}
+
+/* ---------- undo ---------- */
+const History = { undo: [], redo: [], last: 0, kind: '' };
+const snap = () => ({ pages: Book.cache.slice(), caret: caretInfo() });
+function pushUndo(kind) {
+  const now = performance.now();
+  if ((kind === 'type' || kind === 'del') && History.kind === kind && now - History.last < 1200) { History.last = now; return; }
+  History.undo.push(snap()); if (History.undo.length > 300) History.undo.shift();
+  History.redo.length = 0; History.last = now; History.kind = kind;
+}
+function applySnap(s) {
+  while (Book.pages.length < s.pages.length) addPage();
+  while (Book.pages.length > s.pages.length) removePage(Book.pages.length - 1);
+  s.pages.forEach((html, k) => { if (Book.pages[k].text.innerHTML !== html) Book.pages[k].text.innerHTML = html; Book.cache[k] = html; });
+  renumber(); updatePlaceholders(); View.dirty = true;
+  const pos = posFromInfo(s.caret);
+  if (pos) { const i = pos.k + FIRST_CONTENT; if (!viewPages().includes(i)) View.at = atFor(i); }
+  render(); if (pos) focusAt(pos);
+  markDirty(); countWords();
+}
+function undo() { if (!History.undo.length) return; const cur = snap(); applySnap(History.undo.pop()); History.redo.push(cur); History.kind = ''; }
+function redo() { if (!History.redo.length) return; const cur = snap(); applySnap(History.redo.pop()); History.undo.push(cur); History.kind = ''; }
+
+/* ---------- caret position tests ---------- */
+function atPageStart(t) {
+  const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false;
+  const r = s.getRangeAt(0), first = t.firstElementChild; if (!first) return false;
+  if (r.startContainer === t) return r.startOffset === 0;
+  if (!first.contains(r.startContainer)) return false;
+  const pre = document.createRange(); pre.setStart(first, 0); pre.setEnd(r.startContainer, r.startOffset);
+  return !pre.toString().length && !pre.cloneContents().querySelector('br');
+}
+function atPageEnd(t) {
+  const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false;
+  const r = s.getRangeAt(0), last = t.lastElementChild; if (!last) return false;
+  if (r.endContainer === t) return r.endOffset >= t.childNodes.length;
+  if (!last.contains(r.endContainer)) return false;
+  const post = document.createRange(); post.setStart(r.endContainer, r.endOffset); post.setEnd(last, last.childNodes.length);
+  return !post.toString().length && post.cloneContents().querySelectorAll('br').length <= 1;
+}
+function caretBox() {
+  const s = getSelection(); if (!s.rangeCount) return null;
+  const r = s.getRangeAt(0), rs = r.getClientRects();
+  if (rs.length) return rs[rs.length - 1];
+  const n = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentNode;
+  return n.getBoundingClientRect();
+}
+function lineScale(t) { return (t.getBoundingClientRect().height / t.offsetHeight) || 1; }
+function onLastLine(t) {
+  const c = caretBox(), last = t.lastElementChild; if (!c || !last) return false;
+  const bottom = Math.min(last.getBoundingClientRect().bottom, t.getBoundingClientRect().bottom);
+  return c.bottom > bottom - Book.lh * lineScale(t) * 0.8;
+}
+function onFirstLine(t) {
+  const c = caretBox(), first = t.firstElementChild; if (!c || !first) return false;
+  const s = getSelection().getRangeAt(0);
+  if (!first.contains(s.startContainer) && s.startContainer !== first) return false;
+  if (first.tagName === 'H2') return true;
+  return c.top < first.getBoundingClientRect().top + Book.lh * lineScale(t) * 0.8;
+}
+
+/* ---------- joins across a page boundary ---------- */
+function deleteLastChar(block) {
+  const nodes = textNodesOf(block);
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i]; if (!n.length) continue;
+    const c = n.data.charCodeAt(n.length - 1), cut = (c >= 0xDC00 && c <= 0xDFFF && n.length > 1) ? 2 : 1;
+    n.deleteData(n.length - cut, cut);
+    if (!n.length) n.remove();
+    if (isEmptyBlock(block) && !block.querySelector('br')) block.appendChild(document.createElement('br'));
+    return;
+  }
+}
+function deleteFirstChar(block) {
+  const n = textNodesOf(block)[0]; if (!n) return;
+  const c = n.data.charCodeAt(0), cut = (c >= 0xD800 && c <= 0xDBFF && n.length > 1) ? 2 : 1;
+  n.deleteData(0, cut); if (!n.length) n.remove();
+  if (isEmptyBlock(block) && !block.querySelector('.cmark')) block.remove();
+}
+function joinBackward(k) {
+  const t = Book.pages[k].text, first = t.firstElementChild; if (!first) return;
+  const m = placeMarker();
+  if (first.tagName === 'H2') { // backspace at a chapter title: turn it back into ordinary text
+    const p = document.createElement('p'); while (first.firstChild) p.appendChild(first.firstChild);
+    if (isEmptyBlock(p) && !p.querySelector('br')) p.appendChild(document.createElement('br'));
+    first.replaceWith(p);
+    return finishStructural(m, Math.max(0, k - 1));
+  }
+  if (k === 0) { if (m) m.remove(); return; }
+  const pt = Book.pages[k - 1].text, last = pt.lastElementChild;
+  if (first.tagName === 'HR') first.remove();
+  else if (first.classList.contains('cont') && last && last.tagName === 'P') deleteLastChar(last);
+  else if (last && last.tagName === 'HR') last.remove();
+  else if (last && last.tagName === 'P' && first.tagName === 'P') { first.classList.remove('cont'); joinInto(last, first); }
+  else { if (m) m.remove(); const pos = edgePos(k - 1, true); ensureVisible(k - 1); focusAt(pos); return; }
+  finishStructural(m, k - 1);
+}
+function joinForward(k) {
+  if (k + 1 >= Book.pages.length) return;
+  const t = Book.pages[k].text, nt = Book.pages[k + 1].text, last = t.lastElementChild, first = nt.firstElementChild;
+  if (!first || first.tagName === 'H2') return;
+  const m = placeMarker();
+  if (first.tagName === 'HR') first.remove();
+  else if (first.classList.contains('cont')) deleteFirstChar(first);
+  else if (last && last.tagName === 'P' && first.tagName === 'P') joinInto(last, first);
+  finishStructural(m, k);
+}
+function splitAtCaret(s) {
+  let node = s.range.endContainer, off = s.range.endOffset;
+  if (node === s.text) { const b = s.text.children[Math.min(off, s.text.children.length - 1)]; if (!b) return null; node = b; off = 0; }
+  const block = blockOf(node, s.text); if (!block) return null;
+  if (block.tagName !== 'P') return { before: block, after: null };
+  const r = document.createRange(); r.setStart(node, off); r.setEnd(block, block.childNodes.length);
+  const after = document.createElement('p'); after.appendChild(r.extractContents());
+  if (isEmptyBlock(after)) after.innerHTML = '<br>';
+  if (isEmptyBlock(block)) block.innerHTML = '<br>';
+  block.after(after);
+  return { before: block, after };
+}
+function exitHeading(k, s) {
+  const h = blockOf(s.range.endContainer === s.text ? s.text.firstChild : s.range.endContainer, s.text);
+  const p = document.createElement('p'); p.innerHTML = '<br>';
+  (h || s.text.lastElementChild).after(p);
+  const m = document.createElement('span'); m.className = 'cmark'; p.insertBefore(m, p.firstChild);
+  finishStructural(m, k);
+}
+function insertChapter() {
+  if (!Save.editable) return;
+  if (!View.open) { toast('Open the book first.'); return; }
+  pushUndo('struct');
+  const s = selInText();
+  let k = s ? pageIndexOf(s.text) : -1;
+  const h = document.createElement('h2'); h.className = 'chapter ph'; h.innerHTML = '<br>';
+  const m = document.createElement('span'); m.className = 'cmark'; h.insertBefore(m, h.firstChild);
+  if (k < 0) {
+    k = Book.pages.length - 1;
+    const p = document.createElement('p'); p.innerHTML = '<br>';
+    Book.pages[k].text.append(h, p);
+  } else {
+    const sp = splitAtCaret(s);
+    if (!sp) return;
+    const { before, after } = sp;
+    before.after(h);
+    if (!after) { const p = document.createElement('p'); p.innerHTML = '<br>'; h.after(p); }
+    if (before.tagName === 'P' && isEmptyBlock(before) && before.parentNode.children.length > 1) before.remove();
+  }
+  Sound.play('page');
+  finishStructural(m, Math.max(0, k));
+}
+function insertScene() {
+  if (!Save.editable) return;
+  const s = selInText();
+  if (!s || pageIndexOf(s.text) < 0) { toast('Click in your text where the scene break should go.'); return; }
+  pushUndo('struct');
+  const k = pageIndexOf(s.text);
+  const sp = splitAtCaret(s); if (!sp) return;
+  const hr = document.createElement('hr'); hr.className = 'scene';
+  sp.before.after(hr);
+  let after = sp.after;
+  if (!after) { after = document.createElement('p'); after.innerHTML = '<br>'; hr.after(after); }
+  if (sp.before.tagName === 'P' && isEmptyBlock(sp.before) && sp.before.parentNode.firstElementChild !== sp.before) sp.before.remove();
+  const m = document.createElement('span'); m.className = 'cmark'; after.insertBefore(m, after.firstChild);
+  finishStructural(m, k);
+}
+function splitParas(text) {
+  text = text.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/ /g, ' ');
+  const blank = /\n[ ]*\n/.test(text);
+  const list = blank ? text.split(/\n[ ]*\n+/).map(s => s.replace(/\s*\n\s*/g, ' ')) : text.split('\n');
+  return list.map(s => s.trim()).filter((s, i, a) => s || (i > 0 && i < a.length - 1 && !blank));
+}
+function pasteText(t, text) {
+  const paras = splitParas(text);
+  if (!paras.length) return;
+  pushUndo('struct');
+  if (paras.length === 1) { document.execCommand('insertText', false, paras[0]); return; }
+  const s = selInText(); if (!s) return;
+  if (!s.range.collapsed) s.range.deleteContents();
+  const k = pageIndexOf(s.text);
+  const sp = splitAtCaret(selInText() || s); if (!sp) return;
+  let { before, after } = sp;
+  if (before.tagName !== 'P') { const p = document.createElement('p'); before.after(p); before = p; }
+  if (!after) { after = document.createElement('p'); before.after(after); }
+  if (isEmptyBlock(before)) before.textContent = '';
+  before.appendChild(document.createTextNode(paras[0]));
+  let anchor = before;
+  for (const para of paras.slice(1, -1)) { const p = document.createElement('p'); p.textContent = para || ''; if (!para) p.innerHTML = '<br>'; anchor.after(p); anchor = p; }
+  const lastText = document.createTextNode(paras[paras.length - 1]);
+  if (isEmptyBlock(after)) after.textContent = '';
+  const m = document.createElement('span'); m.className = 'cmark';
+  after.insertBefore(m, after.firstChild); after.insertBefore(lastText, m);
+  if (!after.textContent) after.innerHTML = '<br>';
+  finishStructural(m, k);
+}
+
+/* ================= export ================= */
+function inlineTo(node, md) {
+  let out = '';
+  for (const c of node.childNodes) {
+    if (c.nodeType === 3) { out += c.data; continue; }
+    if (c.nodeType !== 1 || c.classList.contains('cmark')) continue;
+    const inner = inlineTo(c, md);
+    if (c.tagName === 'BR') out += md ? '  \n' : '\n';
+    else if (md && (c.tagName === 'B' || c.tagName === 'STRONG') && inner.trim()) out += `**${inner}**`;
+    else if (md && (c.tagName === 'I' || c.tagName === 'EM') && inner.trim()) out += `*${inner}*`;
+    else out += inner;
+  }
+  return out;
+}
+function manuscriptBlocks() { return parseBlocks(blocksHTML().join('')); }
+function exportText(md) {
+  const L = [];
+  L.push(md ? `# ${bookTitle()}` : bookTitle().toUpperCase());
+  if (Doc.author) L.push(md ? `*by ${Doc.author}*` : `by ${Doc.author}`);
+  if (Doc.dedication) L.push(md ? Doc.dedication.split('\n').map(l => '> ' + l).join('\n') : Doc.dedication);
+  let n = 0;
+  for (const b of manuscriptBlocks()) {
+    if (b.tagName === 'H2') { n++; const t = inlineTo(b, false).trim(); L.push(md ? `## Chapter ${numWord(n)}${t ? ': ' + t : ''}` : `CHAPTER ${numWord(n).toUpperCase()}${t ? '\n' + t : ''}`); }
+    else if (b.tagName === 'HR') L.push(md ? '* * *' : '*  *  *');
+    else { const t = inlineTo(b, md).trim(); if (t) L.push(t); }
+  }
+  return L.join('\n\n') + '\n';
+}
+function saveBlob(filename, data, mime) {
+  try {
+    const url = URL.createObjectURL(new Blob([data], { type: mime + ';charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.rel = 'noopener'; a.style.display = 'none';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    return true;
+  } catch (e) { return false; }
+}
+function saveFile(kind) {
+  closeMenus();
+  const data = exportText(kind === 'md');
+  if (saveBlob(`${fileBase()}.${kind}`, data, kind === 'md' ? 'text/markdown' : 'text/plain')) toast('Saved a copy of your book.');
+  else copyAll(data);
+}
+function trimTrailing(blocks) { // blank lines after the last words are not part of the book
+  const out = blocks.slice();
+  while (out.length > 1 && /^<p>(?:<br>|\s|&nbsp;)*<\/p>$/.test(out[out.length - 1])) out.pop();
+  return out;
+}
+function buildDocument(edition) {
+  const S = SOURCE;
+  if (!S.script || S.script.length < 20000 || !S.body.includes('id="app"') || !S.body.includes('id="tpl-title"') || !S.css) return null;
+  const json = JSON.stringify(Object.assign({}, edition, { standalone: true })).replace(/</g, '\\u003c');
+  const title = esc((edition.meta && edition.meta.title) || APP_NAME);
+  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<meta name="color-scheme" content="light dark">\n<title>${title}</title>\n${S.icon}\n${S.css}\n</head>\n<body>\n${S.body}\n<script type="application/json" id="edition">${json}<\/script>\n<script id="book-js">${S.script}<\/script>\n</body>\n</html>\n`;
+}
+function saveBookFile() {
+  closeMenus();
+  const html = buildDocument({ v: 1, savedAt: Date.now(), meta: docMeta(), html: trimTrailing(blocksHTML()).join('') });
+  if (!html) { toast('The book file could not be made.'); return; }
+  if (saveBlob(`${fileBase()}.html`, html, 'text/html')) toast('Saved the book file. Send it to anyone, or open it here later to keep writing.', 5000);
+  else toast('This browser blocked the download.', 3500);
+}
+function ask(message, okLabel) { // a confirmation step built into the page
+  return new Promise(res => {
+    const d = $('#dialog'), ok = $('#dlgOk'), no = $('#dlgCancel'), back = document.activeElement;
+    $('#dlgMsg').textContent = message; ok.textContent = okLabel || 'OK';
+    d.hidden = false; ok.focus();
+    const done = v => { d.hidden = true; ok.onclick = no.onclick = d.onclick = d.onkeydown = null; if (back && back.focus) back.focus({ preventScroll: true }); res(v); };
+    ok.onclick = () => done(true); no.onclick = () => done(false);
+    d.onclick = e => { if (e.target === d) done(false); };
+    d.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+  });
+}
+const mdInline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<i>$2</i>');
+function textToBook(text, name) {
+  text = text.replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
+  const blank = /\n[ ]*\n/.test(text);
+  const chunks = blank ? text.split(/\n[ ]*\n+/) : text.split('\n');
+  const meta = { title: '', author: '', dedication: '' }, blocks = [];
+  const isTxt = /\.txt$/i.test(name || '');
+  for (const raw of chunks) {
+    const c = raw.trim(); if (!c) continue;
+    let m;
+    if (!meta.title && !blocks.length && (m = c.match(/^#\s+(.+)$/))) { meta.title = m[1].trim(); continue; }
+    if (!meta.title && !blocks.length && isTxt && c.length < 120 && !c.includes('\n') && /[A-Z]/.test(c) && c === c.toUpperCase()) { meta.title = c.charAt(0) + c.slice(1).toLowerCase(); continue; }
+    if (!meta.author && !blocks.length && (m = c.match(/^\*?by\s+(.+?)\*?$/i))) { meta.author = m[1].trim(); continue; }
+    if (!blocks.length && /^>/.test(c)) { meta.dedication = c.replace(/^>\s?/gm, ''); continue; }
+    if ((m = c.match(/^##\s+(.*)$/))) { blocks.push(`<h2>${esc(m[1].replace(/^Chapter\s+[\w-]+\s*:?\s*/i, '').trim())}</h2>`); continue; }
+    if ((m = c.match(/^CHAPTER\s+[A-Z0-9-]+\s*(?:\n([\s\S]*))?$/))) {
+      const lines = (m[1] || '').split('\n');
+      blocks.push(`<h2>${esc((lines.shift() || '').trim())}</h2>`);
+      if (lines.join(' ').trim()) blocks.push(`<p>${mdInline(lines.join(' ').trim())}</p>`);
+      continue;
+    }
+    if (/^(?:\*\s*){3,}$|^⁂$|^(?:-\s*){3,}$/.test(c)) { blocks.push('<hr>'); continue; }
+    blocks.push(`<p>${mdInline(blank ? c.replace(/\s*\n\s*/g, ' ') : c)}</p>`);
+  }
+  if (!meta.title) meta.title = (name || '').replace(/\.(txt|md|markdown)$/i, '').trim();
+  return blocks.length || meta.title ? { meta, html: blocks.join('') } : null;
+}
+function htmlToBook(text) {
+  const m = text.match(/<script[^>]*id="edition"[^>]*>([\s\S]*?)<\/script>/i);
+  if (m) { try { const d = JSON.parse(m[1]); if (d && typeof d.html === 'string') return { meta: d.meta || {}, html: d.html }; } catch (e) { /* not a book file */ } }
+  const doc = new DOMParser().parseFromString(text, 'text/html'); // no scripts run here
+  const blocks = [];
+  doc.querySelectorAll('h2, h3, p, hr').forEach(el => {
+    const t = el.textContent.replace(/\s+/g, ' ').trim();
+    if (el.tagName === 'HR') blocks.push('<hr>');
+    else if (el.tagName === 'P') { if (t) blocks.push(`<p>${esc(t)}</p>`); }
+    else blocks.push(`<h2>${esc(t)}</h2>`);
+  });
+  if (!blocks.length) return null;
+  const h1 = doc.querySelector('h1') || doc.querySelector('title');
+  return { meta: { title: h1 ? h1.textContent.trim().slice(0, 120) : '' }, html: blocks.join('') };
+}
+function loadBook(book) {
+  History.undo.length = 0; History.redo.length = 0;
+  Doc.title = APP_NAME; Doc.author = ''; Doc.dedication = '';
+  applyDoc(Object.assign({}, book.meta || {}, { savedAt: Date.now() }));
+  if (!(book.meta && book.meta.title)) { Doc.title = APP_NAME; showDoc(); }
+  const f = fontById(Doc.font);
+  applyTypography(f, Doc.size);
+  paginate(parseBlocks(book.html || ''));
+  renumber(); updatePlaceholders();
+  View.at = minAt(); render(); countWords();
+  markDirty(); saveLocal();
+}
+async function importFile(file) {
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { toast('That file is too large to open.'); return; }
+  let text;
+  try { text = await file.text(); } catch (e) { toast('That file could not be read.'); return; }
+  let book = null;
+  try {
+    if (/\.json$/i.test(file.name)) { const d = JSON.parse(text); if (d && typeof d.html === 'string') book = { meta: d.meta || {}, html: d.html }; }
+    else if (/\.html?$/i.test(file.name) || /^\s*<(!doctype|html)/i.test(text)) book = htmlToBook(text);
+    else book = textToBook(text, file.name);
+  } catch (e) { book = null; }
+  if (!book) { toast('That file does not look like a book.'); return; }
+  const name = (book.meta && book.meta.title) || file.name;
+  if (!(await ask(`Open “${name}”? It replaces the book in this browser. Save a book file first if you want to keep the one you have.`, 'Open book'))) return;
+  loadBook(book);
+  toast('Book opened.');
+}
+async function newBook() {
+  closeMenus();
+  if (!(await ask('Start a new, empty book? The book in this browser will be replaced. Save a book file first if you want to keep it.', 'Start new book'))) return;
+  loadBook({ meta: { title: APP_NAME }, html: '' });
+}
+function copyAll(data) {
+  closeMenus();
+  data = data || exportText(false);
+  const ok = () => toast('Copied the whole book to your clipboard.');
+  try {
+    navigator.clipboard.writeText(data).then(ok, () => toast('Copying is blocked here. Try a save option instead.'));
+  } catch (e) { toast('Copying is blocked here. Try a save option instead.'); }
+}
+
+/* ================= toolbar & menus ================= */
+const Menu = { cur: null };
+function openMenu(btn, build) {
+  if (Menu.cur && Menu.cur.btn === btn) { closeMenus(); return; }
+  closeMenus();
+  const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
+  build(m);
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  const left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8);
+  let top = r.bottom + 6; if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 6);
+  m.style.left = left + 'px'; m.style.top = top + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  m.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+  Menu.cur = { m, btn };
+  const first = m.querySelector('[aria-checked="true"], button'); if (first) first.focus({ preventScroll: true });
+}
+function closeMenus() {
+  if (!Menu.cur) return;
+  Menu.cur.m.remove(); Menu.cur.btn.setAttribute('aria-expanded', 'false'); Menu.cur = null;
+}
+function heading(m, text) { const h = document.createElement('h3'); h.textContent = text; m.appendChild(h); }
+function note(m, text) { const n = document.createElement('div'); n.className = 'note'; n.textContent = text; m.appendChild(n); }
+function item(m, label, onClick, checked) {
+  const b = document.createElement('button'); b.type = 'button';
+  b.setAttribute('role', checked === undefined ? 'menuitem' : 'menuitemradio');
+  if (checked !== undefined) b.setAttribute('aria-checked', checked ? 'true' : 'false');
+  if (label) { const s = document.createElement('span'); s.textContent = label; b.appendChild(s); }
+  b.addEventListener('click', onClick); m.appendChild(b); return b;
+}
+function fontMenu(m) {
+  heading(m, 'Font');
+  for (const f of FONTS) {
+    const b = item(m, '', () => { closeMenus(); setTypography(f.id, Doc.size); }, f.id === Doc.font);
+    const n = document.createElement('span'); n.className = 'fname'; n.style.fontFamily = f.stack; n.textContent = f.name;
+    const t = document.createElement('span'); t.className = 'ftag'; t.textContent = f.tag;
+    b.append(n, t);
+  }
+  if (!Save.editable) note(m, 'This changes how the book looks for you only.');
+}
+function tocMenu(m) {
+  heading(m, 'Contents');
+  const go = i => () => { closeMenus(); if (!View.open) { View.at = atFor(i); openBook(); } else goToIndex(i); };
+  const row = (title, num, i) => {
+    const b = item(m, '', go(i));
+    const t = document.createElement('span'); t.className = 'toc-t'; t.textContent = title;
+    const n = document.createElement('span'); n.className = 'toc-n'; n.textContent = num;
+    b.append(t, n);
+  };
+  row('Title page', '', 1);
+  row('Dedication', '', 2);
+  const ch = chapters();
+  for (const c of ch) row(c.title || `Chapter ${numWord(c.n)}`, `p. ${c.k + 1}`, c.k + FIRST_CONTENT);
+  if (!ch.length) note(m, 'Use the Chapter button to start a chapter. It will be listed here.');
+}
+function updateSoundIcon() {
+  const on = Sound.enabled && Sound.volume > 0;
+  $('#ico-sound').innerHTML = on
+    ? '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'
+    : '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>';
+  $('#b-sound').title = on ? 'Page sounds are on' : 'Page sounds are off';
+}
+function soundMenu(m) {
+  heading(m, 'Page sounds');
+  const t = item(m, Sound.enabled ? 'Turn sounds off' : 'Turn sounds on', () => {
+    Sound.enabled = !Sound.enabled; updateSoundIcon(); savePrefs(); closeMenus();
+    if (Sound.enabled) Sound.play('page');
+    toast(Sound.enabled ? 'Page sounds on' : 'Page sounds off', 1600);
+  });
+  t.setAttribute('role', 'menuitem');
+  const v = document.createElement('label'); v.className = 'vol';
+  v.innerHTML = '<span style="font-size:13px">Volume</span>';
+  const r = document.createElement('input'); r.type = 'range'; r.id = 'vol'; r.min = '0'; r.max = '1'; r.step = '0.05'; r.value = String(Sound.volume);
+  r.setAttribute('aria-label', 'Page sound volume');
+  r.addEventListener('input', () => { Sound.setVolume(+r.value); if (+r.value > 0) Sound.enabled = true; updateSoundIcon(); savePrefs(); });
+  r.addEventListener('change', () => Sound.play('page'));
+  v.appendChild(r); m.appendChild(v);
+  item(m, 'Play a page turn', () => Sound.play('page'));
+}
+function bookMenu(m) {
+  const two = (label, sub, fn, cls) => {
+    const b = item(m, '', fn); b.classList.add('two'); if (cls) b.classList.add(cls);
+    const t = document.createElement('span'); t.textContent = label;
+    const s = document.createElement('span'); s.className = 'sub'; s.textContent = sub;
+    b.append(t, s); return b;
+  };
+  heading(m, 'Your book');
+  two('Save book file', 'One .html file that opens as a book in any browser. Send it to readers, or open it here later to keep writing.', saveBookFile, 'primary');
+  two('Open a book file…', 'A book file saved from here, or a .txt or .md file. You can also drop a file onto the page.', () => { closeMenus(); $('#fileInput').click(); });
+  m.appendChild(document.createElement('hr'));
+  heading(m, 'Other copies');
+  item(m, 'Plain text (.txt)', () => saveFile('txt'));
+  item(m, 'Markdown (.md)', () => saveFile('md'));
+  item(m, 'Copy all text', () => copyAll());
+  m.appendChild(document.createElement('hr'));
+  item(m, 'Start a new book', newBook).classList.add('danger');
+  note(m, 'Your writing saves in this browser by itself. Save a book file now and then as a backup.');
+}
+
+/* ================= fonts & size ================= */
+async function setTypography(fontId, size) {
+  const f = fontById(fontId);
+  Doc.font = f.id; Doc.size = clamp(size, SIZE_MIN, SIZE_MAX);
+  showDoc();
+  if (!Save.editable) { Prefs.font = Doc.font; Prefs.size = Doc.size; savePrefs(); }
+  const firstContent = viewPages()[0] - FIRST_CONTENT;
+  await fontReady(f, Doc.size);
+  applyTypography(f, Doc.size);
+  const pos = reflowAll();
+  History.undo.length = 0; History.redo.length = 0;
+  renumber(); updatePlaceholders();
+  if (pos && pos.k >= 0) { View.at = atFor(pos.k + FIRST_CONTENT); render(); focusAt(pos); }
+  else { if (firstContent >= 0) View.at = atFor(Math.min(firstContent, Book.pages.length - 1) + FIRST_CONTENT); render(); }
+  if (Save.editable) markDirty();
+  countWords();
+}
+
+/* ================= special pages ================= */
+function buildSpecialPages() {
+  const mk = id => $(id).content.firstElementChild.cloneNode(true);
+  const S = Book.special;
+  S.endpaper = mk('#tpl-endpaper'); S.title = mk('#tpl-title'); S.dedi = mk('#tpl-dedi'); S.blank = mk('#tpl-blank');
+  for (const el of [S.endpaper, S.title, S.dedi]) el.insertAdjacentHTML('beforeend', '<div class="edge e-l"></div><div class="edge e-r"></div>');
+  for (const el of [S.endpaper, S.title, S.dedi, S.blank]) $('#shelf').appendChild(el);
+  const author = $('#author'), ded = $('#dedication'), tf = $('#titleField');
+  tf.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tf.blur(); } });
+  tf.addEventListener('input', () => { Doc.title = tf.textContent.replace(/\s+/g, ' ').trim().slice(0, 120); showTitle(); markDirty(); });
+  for (const f of [tf, author, ded]) f.addEventListener('paste', e => { // keep pasted text plain
+    e.preventDefault();
+    const t = (e.clipboardData && e.clipboardData.getData('text/plain')) || '';
+    document.execCommand('insertText', false, f === ded ? t : t.replace(/\s+/g, ' '));
+  });
+  author.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); author.blur(); } });
+  author.addEventListener('input', () => {
+    Doc.author = author.textContent.replace(/\s+/g, ' ').trim().slice(0, 80);
+    $('#coverAuthor').textContent = Doc.author;
+    $$('[data-bind="author"]').forEach(el => el.textContent = Doc.author);
+    $$('[data-bind="author-or"]').forEach(el => el.textContent = Doc.author || 'the author');
+    markDirty();
+  });
+  ded.addEventListener('input', () => {
+    if (ded.textContent.length > 400) ded.textContent = ded.textContent.slice(0, 400);
+    Doc.dedication = ded.textContent; markDirty();
+  });
+  S.blank.addEventListener('mousedown', e => {
+    if (!Save.editable) return;
+    e.preventDefault();
+    const k = Book.pages.length - 1, pos = edgePos(k, true);
+    ensureVisible(k); focusAt(pos);
+  });
+}
+
+/* ================= events ================= */
+function onBeforeInput(e) {
+  const t = e.target.closest && e.target.closest('.text'); if (!t) return;
+  const k = pageIndexOf(t); if (k < 0) return;
+  const it = e.inputType;
+  if (it === 'historyUndo') { e.preventDefault(); undo(); return; }
+  if (it === 'historyRedo') { e.preventDefault(); redo(); return; }
+  if (!Save.editable) { e.preventDefault(); return; }
+  if (it === 'insertParagraph' || it === 'insertLineBreak') {
+    const s = selInText();
+    const b = s && s.range.endContainer !== s.text ? blockOf(s.range.endContainer, s.text) : null;
+    if (b && b.tagName === 'H2') { e.preventDefault(); pushUndo('struct'); exitHeading(k, s); return; }
+  }
+  if (it === 'deleteContentBackward' && atPageStart(t)) { e.preventDefault(); pushUndo('struct'); joinBackward(k); return; }
+  if (it === 'deleteContentForward' && atPageEnd(t)) { e.preventDefault(); pushUndo('struct'); joinForward(k); return; }
+  pushUndo(/^insert(Text|ReplacementText|CompositionText)$/.test(it) ? 'type' : /^delete/.test(it) ? 'del' : 'struct');
+}
+function onInput(e) {
+  const t = e.target.closest && e.target.closest('.text'); if (!t) return;
+  if (e.isComposing || composing) return;
+  afterEdit(pageIndexOf(t));
+}
+function onPaste(e) {
+  const t = e.target.closest && e.target.closest('.text'); if (!t) return;
+  e.preventDefault();
+  if (!Save.editable) return;
+  const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+  if (text) pasteText(t, text);
+}
+function arrowAcrossPages(e, t) {
+  if (e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return;
+  const k = pageIndexOf(t); if (k < 0) return;
+  const fwd = (e.key === 'ArrowDown' && onLastLine(t)) || (e.key === 'ArrowRight' && atPageEnd(t));
+  const back = (e.key === 'ArrowUp' && onFirstLine(t)) || (e.key === 'ArrowLeft' && atPageStart(t));
+  if (fwd && k + 1 < Book.pages.length) { e.preventDefault(); const pos = edgePos(k + 1, false); ensureVisible(k + 1); focusAt(pos); }
+  else if (back && k > 0) { e.preventDefault(); const pos = edgePos(k - 1, true); ensureVisible(k - 1); focusAt(pos); }
+}
+function onKey(e) {
+  const tgt = e.target instanceof Element ? e.target : null;
+  const inText = tgt && tgt.closest('.text');
+  const inField = tgt && tgt.closest('[contenteditable="true"],[contenteditable="plaintext-only"],input,textarea,select');
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[zy]$/i.test(e.key)) {
+    if (inText) { e.preventDefault(); if (e.key.toLowerCase() === 'y' || e.shiftKey) redo(); else undo(); }
+    return;
+  }
+  if (e.key === 'Escape' && Menu.cur) { const b = Menu.cur.btn; closeMenus(); b.focus(); return; }
+  if (Menu.cur && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    const items = $$('button', Menu.cur.m), i = items.indexOf(document.activeElement);
+    e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); return;
+  }
+  if (e.key === 'PageDown') { e.preventDefault(); if (inText) moveCaretPage(inText, 1); else next(); return; }
+  if (e.key === 'PageUp') { e.preventDefault(); if (inText) moveCaretPage(inText, -1); else prev(); return; }
+  if (inField) { if (inText) arrowAcrossPages(e, inText); return; }
+  if (tgt && tgt.closest('.menu, button')) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+  else if (e.key === 'Home' && View.open) { e.preventDefault(); turnTo(minAt()); }
+  else if (e.key === 'End' && View.open) { e.preventDefault(); turnTo(maxAt()); }
+}
+function moveCaretPage(t, dir) {
+  const k = pageIndexOf(t), j = clamp(k + dir * (View.mode === 'spread' ? 2 : 1), 0, Book.pages.length - 1);
+  if (j === k) return;
+  const pos = edgePos(j, false); ensureVisible(j); focusAt(pos);
+}
+function wire() {
+  $('#cover').addEventListener('click', () => openBook());
+  $('#cover').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openBook(); } });
+  $('#next').addEventListener('click', next);
+  $('#prev').addEventListener('click', prev);
+  const book = $('#book');
+  book.addEventListener('pointerdown', onEdgeDown);
+  book.addEventListener('beforeinput', onBeforeInput);
+  book.addEventListener('input', onInput);
+  book.addEventListener('compositionstart', () => { composing = true; });
+  book.addEventListener('compositionend', e => { composing = false; const t = e.target.closest && e.target.closest('.text'); if (t) afterEdit(pageIndexOf(t)); });
+  book.addEventListener('paste', onPaste);
+  book.addEventListener('drop', e => { if (e.target.closest && e.target.closest('.text')) e.preventDefault(); });
+  for (const b of $$('.topbar .tb')) b.addEventListener('mousedown', e => e.preventDefault());
+  $('#b-font').addEventListener('click', e => openMenu(e.currentTarget, fontMenu));
+  $('#b-smaller').addEventListener('click', () => { if (Doc.size > SIZE_MIN) setTypography(Doc.font, Doc.size - 1); });
+  $('#b-larger').addEventListener('click', () => { if (Doc.size < SIZE_MAX) setTypography(Doc.font, Doc.size + 1); });
+  $('#b-bold').addEventListener('click', () => { if (selInText()) document.execCommand('bold'); else toast('Select some words in your story first.'); });
+  $('#b-ital').addEventListener('click', () => { if (selInText()) document.execCommand('italic'); else toast('Select some words in your story first.'); });
+  $('#b-chapter').addEventListener('click', insertChapter);
+  $('#b-scene').addEventListener('click', insertScene);
+  $('#b-toc').addEventListener('click', e => openMenu(e.currentTarget, tocMenu));
+  $('#b-sound').addEventListener('click', e => openMenu(e.currentTarget, soundMenu));
+  $('#b-file').addEventListener('click', e => openMenu(e.currentTarget, bookMenu));
+  $('#fileInput').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; importFile(f); });
+  const hasFiles = e => e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
+  let dragDepth = 0;
+  document.addEventListener('dragenter', e => { if (hasFiles(e) && Save.editable) { dragDepth++; document.body.classList.add('dropping'); } });
+  document.addEventListener('dragleave', e => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping'); } });
+  document.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove('dropping');
+    if (Save.editable && e.dataTransfer.files[0]) importFile(e.dataTransfer.files[0]);
+  });
+  $('#b-close').addEventListener('click', () => View.open ? closeBook() : openBook());
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('pointerdown', e => { if (Menu.cur && !Menu.cur.m.contains(e.target) && !Menu.cur.btn.contains(e.target)) closeMenus(); });
+  document.addEventListener('selectionchange', () => {
+    let b = false, i = false;
+    if (selInText()) { try { b = document.queryCommandState('bold'); i = document.queryCommandState('italic'); } catch (e) { /* not supported */ } }
+    $('#b-bold').setAttribute('aria-pressed', String(b)); $('#b-ital').setAttribute('aria-pressed', String(i));
+  });
+  addEventListener('pointerdown', () => Sound.init(), { once: true, capture: true });
+  addEventListener('keydown', () => Sound.init(), { once: true, capture: true });
+  if (window.ResizeObserver) new ResizeObserver(() => layout()).observe($('#stage'));
+  addEventListener('resize', layout);
+  const flush = () => { if (Save.dirty && Save.editable) saveLocal(); savePrefs(); };
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+}
+
+/* ================= start ================= */
+async function enterReader() { // a book file someone sent: read it, turn the pages, change nothing
+  Save.reader = true;
+  $('#app').classList.add('reader');
+  setEditable(false);
+  const ed = EDITION;
+  if (ed) applyDoc(ed.meta);
+  if (Prefs.font && FONTS.some(x => x.id === Prefs.font)) Doc.font = Prefs.font;
+  if (Prefs.size) Doc.size = clamp(Math.round(Prefs.size), SIZE_MIN, SIZE_MAX);
+  showDoc();
+  const f = fontById(Doc.font);
+  await fontReady(f, Doc.size); applyTypography(f, Doc.size);
+  paginate(parseBlocks(ed ? ed.html : ''));
+  renumber(); updatePlaceholders(); render(); countWords();
+  setStatus('read', 'Reading');
+}
+async function boot() {
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* older engines */ }
+  if (!document.documentElement.lang) document.documentElement.lang = 'en';
+  buildSpecialPages();
+  Sound.enabled = Prefs.sound !== false;
+  Sound.volume = typeof Prefs.volume === 'number' ? Prefs.volume : 0.7;
+  updateSoundIcon();
+  $('#coverHint').textContent = matchMedia('(pointer: coarse)').matches ? 'Tap to open' : 'Click to open';
+  const reader = !!(EDITION && EDITION.standalone);
+  const fromEdition = EDITION ? { meta: EDITION.meta, html: EDITION.html } : null;
+  const start = reader ? fromEdition : (Local.get(LS_BOOK) || fromEdition);
+  if (start) applyDoc(start.meta);
+  showDoc();
+  setEditable(false);
+  const f = fontById(Doc.font);
+  applyTypography(f, Doc.size);
+  wire();
+  layout(); render();
+  await fontReady(f, Doc.size);
+  paginate(parseBlocks(start ? start.html : ''));
+  renumber(); updatePlaceholders();
+  View.at = atFor(Prefs.page || 1);
+  render(); countWords();
+  if (reader) { await enterReader(); return; }
+  setEditable(true);
+  setStatus('local', start ? 'Saved in this browser' : 'Ready to write');
+}
+boot();
+
+</script>
+</body>
+</html>
